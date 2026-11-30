@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { resolve } from "node:path";
 import { type DatabaseSync } from "node:sqlite";
+import { whatsappDigits } from "./messengers";
 import { reviewStats } from "./review-store";
 import { openBookings } from "./storage.mjs";
 import { isStoredTourMediaPath, storedTourMediaExists } from "./tour-media";
@@ -344,7 +345,7 @@ function readTour(input: Record<string, unknown>, slug: string, publish: boolean
     excludes: readLines(input.excludes, "Что не входит в стоимость"),
     bring: readLines(input.bring, "Что взять с собой"),
     difficulty: readDifficulty(input.difficulty),
-    minAge: integer(input.minAge, "Минимальный возраст", 0, 99) || undefined,
+    minAge: integer(input.minAge, "Минимальный возраст", 0, 99) ?? undefined,
     meetingPoint: text(input.meetingPoint, "Место встречи", 200),
     cancellation: text(input.cancellation, "Условия отмены", 1500, { multiline: true }),
     program: readProgram(input.program, publish),
@@ -471,8 +472,11 @@ function siteSettings(row: SettingsRow): SiteSettings {
 }
 
 function readHandle(value: unknown, label: string, pattern: RegExp, urlPrefix: RegExp) {
-  const handle = text(value, label, 120).replace(urlPrefix, "").replace(/^@/, "").replace(/\/+$/, "");
-  if (handle && !pattern.test(handle)) throw new CatalogError(`Проверьте имя пользователя в поле «${label}».`);
+  const input = text(value, label, 120);
+  const profile = input.replace(urlPrefix, "");
+  const name = profile === input ? input : profile.split(/[?#]/, 1)[0];
+  const handle = name.replace(/^@/, "").replace(/\/+$/, "");
+  if (input && !pattern.test(handle)) throw new CatalogError(`Проверьте имя пользователя в поле «${label}».`);
   return handle;
 }
 
@@ -494,8 +498,7 @@ export function saveSiteSettings(input: unknown, expectedRevision: number): Site
   }
   const whatsapp = text(data.whatsapp, "WhatsApp", 48);
   if (whatsapp) {
-    const digits = whatsapp.replace(/\D/g, "").length;
-    if (!phonePattern.test(whatsapp) || digits < 7 || digits > 15) {
+    if (!phonePattern.test(whatsapp) || !/^[1-9]\d{6,14}$/.test(whatsappDigits(whatsapp))) {
       throw new CatalogError("Укажите номер WhatsApp в международном формате, например +996 555 123 456.");
     }
   }

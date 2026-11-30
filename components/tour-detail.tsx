@@ -283,6 +283,7 @@ export function TourDetail({ tour, demo, route, reviews, catalogHref, bookingHre
 }) {
   const minPrice = Math.min(...tour.options.map(({ pricePerPerson }) => pricePerPerson));
   const hasGuide = tour.options.some(({ guidePerGroup }) => guidePerGroup !== null);
+  const minAge = tour.minAge;
 
   return (
     <main className="shell tour-detail">
@@ -303,7 +304,9 @@ export function TourDetail({ tour, demo, route, reviews, catalogHref, bookingHre
             <span><Clock3 aria-hidden="true" size={21} /> {durationLabel(tour)}</span>
             <span>Выезд · {tour.departure}</span>
             {tour.difficulty && <span>Сложность · {tourDifficulties[tour.difficulty]}</span>}
-            {tour.minAge ? <span>Возраст · от {tour.minAge} лет</span> : null}
+            {minAge != null && (
+              <span>Возраст · {minAge === 0 ? 'без ограничений' : `от ${minAge} ${plural(minAge, ['года', 'лет', 'лет'])}`}</span>
+            )}
           </div>
         </div>
 

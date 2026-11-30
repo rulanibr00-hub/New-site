@@ -111,7 +111,7 @@ export function SiteSettingsForm({ settings }: { settings: SiteSettings }) {
             <input name="instagram" maxLength={120} placeholder="username" value={values.instagram} onChange={(event) => change("instagram", event.target.value)} />
           </label>
         </div>
-        <p className="admin-muted">Номер WhatsApp укажите в международном формате. В Telegram и Instagram можно вставить имя пользователя или ссылку на профиль.</p>
+        <p className="admin-muted">WhatsApp принимает международный номер или кыргызский номер с начальным 0. Для Telegram и Instagram укажите имя пользователя или ссылку на профиль.</p>
         <label className="admin-check">
           <input type="checkbox" checked={values.demo} onChange={(event) => change("demo", event.target.checked)} />
           <span>Демонстрационный режим</span>

@@ -223,7 +223,8 @@
 .tour-tabs {
   border-bottom: 1px solid var(--line);
   display: flex;
-  gap: clamp(13px, 3vw, 42px);
+  flex-wrap: wrap;
+  column-gap: clamp(13px, 3vw, 42px);
 }
 
 .tour-tabs button {
@@ -427,7 +428,7 @@
 
   .tour-tabs {
     font-size: .92rem;
-    gap: clamp(6px, 2vw, 12px);
+    column-gap: clamp(6px, 2vw, 12px);
   }
 
   .tour-program {
