@@ -4,34 +4,59 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { requireAdminAction } from "@/lib/admin-auth";
-import { inboxHref, isBookingId, readBookingFilters, transitionBooking } from "@/lib/admin-booking-store";
+import {
+  cancelConfirmedBooking,
+  inboxHref,
+  isBookingId,
+  readBookingFilters,
+  transitionBooking,
+  updateBookingDeparture,
+  updateBookingNote,
+} from "@/lib/admin-booking-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
 import { telegramDeliveryPaused, triggerTelegramDelivery } from "@/lib/telegram-notifications";
 import { retryTelegramBooking } from "@/lib/telegram-store";
 
-export async function changeBookingStatus(form: FormData) {
+async function saveBookingChange(form: FormData, save: (id: string) => string, notice?: string) {
   await requireAdminAction();
   const id = form.get("id");
-  const target = form.get("target");
+  if (!isBookingId(id)) notFound();
   const filters = readBookingFilters(form.get("status"), form.get("after"));
 
-  if (!isBookingId(id)) notFound();
-  if (target !== "confirmed" && target !== "declined") {
-    redirect(inboxHref(filters, id, "invalid"), RedirectType.replace);
-  }
-
-  let result: ReturnType<typeof transitionBooking> | "storage";
+  let result;
   try {
-    result = transitionBooking(id, target);
+    result = save(id);
   } catch (error) {
-    console.error("Не удалось обновить статус заявки.", storageErrorCode(error));
+    console.error("Не удалось обновить заявку.", storageErrorCode(error));
     result = "storage";
   }
 
   if (result === "missing") notFound();
   revalidatePath(inboxHref());
   revalidatePath(inboxHref({}, id));
-  redirect(inboxHref(filters, id, result === "saved" ? undefined : result), RedirectType.replace);
+  if (result === "saved") redirect(inboxHref(filters, id, undefined, notice), RedirectType.replace);
+  redirect(inboxHref(filters, id, result), RedirectType.replace);
+}
+
+export async function changeBookingStatus(form: FormData) {
+  await saveBookingChange(form, (id) => {
+    const target = form.get("target");
+    return target === "confirmed" || target === "declined" ? transitionBooking(id, target) : "invalid";
+  });
+}
+
+export async function rescheduleBooking(form: FormData) {
+  await saveBookingChange(form, (id) => updateBookingDeparture(
+    id, form.get("expectedDepartureDate"), form.get("departureDate"),
+  ), "rescheduled");
+}
+
+export async function cancelBooking(form: FormData) {
+  await saveBookingChange(form, (id) => cancelConfirmedBooking(id, form.get("expectedDepartureDate")), "canceled");
+}
+
+export async function saveBookingNote(form: FormData) {
+  await saveBookingChange(form, (id) => updateBookingNote(id, form.get("expectedNote"), form.get("note")), "note-saved");
 }
 
 export async function retryBookingTelegram(form: FormData) {

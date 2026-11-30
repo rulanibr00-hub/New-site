@@ -117,6 +117,25 @@ body:has(.admin-root) .demo-notice { display: none; }
 .admin-back-link { display: inline-flex; width: fit-content; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--forest); font-weight: 700; }
 .admin-booking-filters { margin-bottom: 14px; }
 .admin-booking-status .admin-actions { margin-top: 14px; }
+.admin-booking-badge {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #e9ece8;
+  color: #34433b;
+  font-weight: 700;
+}
+.admin-booking-badge[data-status="pending"] { background: #f8eedb; color: #6f4a13; }
+.admin-booking-badge[data-status="confirmed"] { background: #e4f1e6; color: #21492d; }
+.admin-booking-badge[data-status="canceled"] { background: #fcebe3; color: #8a2f21; }
+.admin-booking-form { display: grid; justify-items: start; gap: 12px; }
+.admin-booking-date { width: min(100%, 28rem); }
+.admin-booking-note { width: min(100%, 42rem); }
+.admin-booking-cancel { margin-top: 16px; padding-top: 8px; border-top: 1px solid #e0e4dc; }
+.admin-booking-cancel summary { width: fit-content; padding-block: 10px; color: #8a2f21; font-weight: 700; cursor: pointer; }
+.admin-booking-cancel .admin-booking-form { margin-block: 6px 4px; }
+.admin-booking-cancel-button.admin-secondary { border-color: #e8c4b9; color: #8a2f21; }
+.admin-booking-cancel-button.admin-secondary:hover { background: #fcebe3; }
 .admin-panel dl { margin: 0; }
 .admin-panel dt { color: var(--muted); }
 .admin-panel dd { margin: 3px 0 12px; font-weight: 650; overflow-wrap: anywhere; }

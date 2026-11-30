@@ -2,13 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
-  bookingStatusLabels, formatBookingTime, formatDepartureDate, getBooking, inboxHref, isBookingId, readBookingFilters,
+  bookingNoteMaxLength, bookingStatusLabels, formatBookingTime, formatDepartureDate, getBooking,
+  getBookingRescheduleOptions, inboxHref, isBookingId, readBookingFilters,
 } from "@/lib/admin-booking-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
 import { describeTelegramDeliveryError, telegramDeliveryPaused } from "@/lib/telegram-notifications";
 import { getTelegramBookingDelivery } from "@/lib/telegram-store";
 import { formatMoney } from "@/lib/tours";
-import { changeBookingStatus, retryBookingTelegram } from "./actions";
+import { cancelBooking, changeBookingStatus, rescheduleBooking, retryBookingTelegram, saveBookingNote } from "./actions";
 
 export const metadata = { title: "Заявка" };
 
@@ -21,15 +22,42 @@ const telegramStatusLabels = {
 
 type BookingPageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ status?: string | string[]; after?: string | string[]; error?: string | string[] }>;
+  searchParams: Promise<{
+    status?: string | string[];
+    after?: string | string[];
+    error?: string | string[];
+    notice?: string | string[];
+  }>;
 };
 
 function messageForError(code: unknown) {
   if (code === "conflict") return "Заявка уже обработана. Ниже указан её текущий статус.";
   if (code === "invalid") return "Выберите подтверждение или отклонение заявки.";
   if (code === "storage") return "Не удалось обновить заявку. Попробуйте ещё раз.";
+  if (code === "date") return "Выберите другую дату из расписания тура.";
+  if (code === "tour") return "Для переноса тур должен быть опубликован.";
+  if (code === "reschedule-conflict") return "Дата или статус заявки изменились. Проверьте заявку перед переносом.";
+  if (code === "cancel-conflict") return "Дата или статус заявки изменились. Проверьте заявку перед отменой.";
+  if (code === "note") return `Заметка может содержать до ${bookingNoteMaxLength} знаков.`;
+  if (code === "note-conflict") return "Заметку уже изменили. Проверьте сохранённый текст и повторите правку.";
   if (code === "telegram_unavailable") return "Повторная отправка сейчас недоступна. Проверьте статус и настройки Telegram.";
   if (code === "telegram_storage") return "Не удалось вернуть уведомление Telegram в очередь. Попробуйте ещё раз.";
+}
+
+function messageForNotice(code: unknown) {
+  if (code === "rescheduled") return "Дата выезда изменена.";
+  if (code === "canceled") return "Заявка отменена.";
+  if (code === "note-saved") return "Заметка сохранена.";
+}
+
+function BookingFormFields({ id, filters }: { id: string; filters: ReturnType<typeof readBookingFilters> }) {
+  return (
+    <>
+      <input type="hidden" name="id" value={id} />
+      {filters.status && <input type="hidden" name="status" value={filters.status} />}
+      {filters.after && <input type="hidden" name="after" value={filters.after} />}
+    </>
+  );
 }
 
 export default async function BookingDetailPage({ params, searchParams }: BookingPageProps) {
@@ -37,7 +65,8 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!isBookingId(id)) notFound();
   const filters = readBookingFilters(query.status, query.after);
-  const message = messageForError(query.error);
+  const errorMessage = messageForError(query.error);
+  const notice = messageForNotice(query.notice);
   let booking: ReturnType<typeof getBooking>;
 
   try {
@@ -55,6 +84,15 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
 
   if (!booking) notFound();
 
+  let rescheduleOptions: ReturnType<typeof getBookingRescheduleOptions> | undefined;
+  if (booking.status === "confirmed") {
+    try {
+      rescheduleOptions = getBookingRescheduleOptions(booking);
+    } catch (error) {
+      console.error("Не удалось проверить расписание тура.", storageErrorCode(error));
+    }
+  }
+
   let delivery: ReturnType<typeof getTelegramBookingDelivery> | undefined;
   try {
     delivery = getTelegramBookingDelivery(id);
@@ -69,16 +107,17 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
     <main className="admin-page">
       <Link className="admin-back-link" href={inboxHref(filters)}>К заявкам</Link>
       <header className="admin-heading"><h1>Заявка {booking.id}</h1></header>
-      {message && <p className="admin-error" role="alert">{message}</p>}
+      {errorMessage && <p className="admin-error" role="alert">{errorMessage}</p>}
+      {!errorMessage && notice && <p className="admin-success" role="status">{notice}</p>}
 
       <section className="admin-panel admin-booking-status" aria-labelledby="booking-status">
-        <h2 id="booking-status">{bookingStatusLabels[booking.status]}</h2>
+        <h2 id="booking-status">
+          <span className="admin-booking-badge" data-status={booking.status}>{bookingStatusLabels[booking.status]}</span>
+        </h2>
         <p>Поступила <time dateTime={booking.created_at}>{formatBookingTime(booking.created_at)}</time> по Бишкеку.</p>
         {booking.status === "pending" ? (
           <form action={changeBookingStatus} className="admin-actions">
-            <input type="hidden" name="id" value={booking.id} />
-            {filters.status && <input type="hidden" name="status" value={filters.status} />}
-            {filters.after && <input type="hidden" name="after" value={filters.after} />}
+            <BookingFormFields id={booking.id} filters={filters} />
             <button type="submit" name="target" value="confirmed" className="admin-button">Подтвердить заявку</button>
             <button type="submit" name="target" value="declined" className="admin-secondary">Отклонить заявку</button>
           </form>
@@ -92,6 +131,18 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
         <dl className="admin-grid">
           <div><dt>Тур</dt><dd>{booking.tour_title}</dd></div>
           <div><dt>Дата выезда</dt><dd><time dateTime={booking.departure_date}>{formatDepartureDate(booking.departure_date)}</time></dd></div>
+          {booking.original_departure_date && (
+            <div>
+              <dt>Первоначальная дата выезда</dt>
+              <dd><time dateTime={booking.original_departure_date}>{formatDepartureDate(booking.original_departure_date)}</time></dd>
+            </div>
+          )}
+          {booking.rescheduled_at && (
+            <div>
+              <dt>Последний перенос, по Бишкеку</dt>
+              <dd><time dateTime={booking.rescheduled_at}>{formatBookingTime(booking.rescheduled_at)}</time></dd>
+            </div>
+          )}
           <div><dt>Длительность, дней</dt><dd>{booking.days}</dd></div>
           <div><dt>Участники</dt><dd>{booking.people}</dd></div>
           <div><dt>Вариант</dt><dd>{booking.with_guide ? "С гидом" : "Без гида"}</dd></div>
@@ -101,6 +152,53 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
         </dl>
       </section>
 
+      {booking.status === "confirmed" && (
+        <section className="admin-panel" aria-labelledby="booking-manage">
+          <h2 id="booking-manage">Перенос и отмена</h2>
+          {rescheduleOptions?.examples.length ? (
+            <form action={rescheduleBooking} className="admin-booking-form">
+              <BookingFormFields id={booking.id} filters={filters} />
+              <input type="hidden" name="expectedDepartureDate" value={booking.departure_date} />
+              <div className="admin-field admin-booking-date">
+                <label htmlFor="booking-new-date">Новая дата выезда</label>
+                <input
+                  type="date"
+                  name="departureDate"
+                  id="booking-new-date"
+                  min={rescheduleOptions.minDate}
+                  max={rescheduleOptions.maxDate}
+                  list="booking-departure-examples"
+                  aria-describedby="booking-date-help"
+                  required
+                />
+                <datalist id="booking-departure-examples">
+                  {rescheduleOptions.examples.map((date) => <option key={date} value={date} />)}
+                </datalist>
+                <small id="booking-date-help">Ближайшие даты по расписанию тура — {rescheduleOptions.examples.map(formatDepartureDate).join(", ")}.</small>
+              </div>
+              <button type="submit" className="admin-button">Перенести выезд</button>
+            </form>
+          ) : (
+            <p className="admin-muted">
+              {rescheduleOptions === undefined
+                ? "Не удалось проверить расписание тура. Обновите страницу."
+                : rescheduleOptions === null
+                  ? "Для переноса тур должен быть опубликован."
+                  : "По расписанию тура других дат выезда нет."}
+            </p>
+          )}
+          <details className="admin-booking-cancel">
+            <summary>Отменить заявку</summary>
+            <form action={cancelBooking} className="admin-booking-form">
+              <BookingFormFields id={booking.id} filters={filters} />
+              <input type="hidden" name="expectedDepartureDate" value={booking.departure_date} />
+              <p>Отменить заявку на выезд <time dateTime={booking.departure_date}>{formatDepartureDate(booking.departure_date)}</time>?</p>
+              <button type="submit" className="admin-secondary admin-booking-cancel-button">Подтвердить отмену</button>
+            </form>
+          </details>
+        </section>
+      )}
+
       <section className="admin-panel" aria-labelledby="booking-contact">
         <h2 id="booking-contact">Контакт клиента</h2>
         <dl className="admin-grid">
@@ -108,6 +206,28 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
           <div><dt>Телефон или почта</dt><dd>{booking.contact}</dd></div>
         </dl>
         <p>Свяжитесь с клиентом, чтобы сообщить решение по заявке.</p>
+      </section>
+
+      <section className="admin-panel" aria-labelledby="booking-note">
+        <h2 id="booking-note">Внутренняя заметка</h2>
+        <form action={saveBookingNote} className="admin-booking-form">
+          <BookingFormFields id={booking.id} filters={filters} />
+          <input type="hidden" name="expectedNote" value={booking.admin_note} />
+          <div className="admin-field admin-booking-note">
+            <label htmlFor="booking-note-text">Заметка организатора</label>
+            <textarea
+              id="booking-note-text"
+              name="note"
+              key={booking.admin_note}
+              defaultValue={booking.admin_note}
+              maxLength={bookingNoteMaxLength}
+              rows={4}
+              aria-describedby="booking-note-help"
+            />
+            <small id="booking-note-help">Видна только в админке. До {bookingNoteMaxLength} знаков.</small>
+          </div>
+          <button type="submit" className="admin-button">Сохранить заметку</button>
+        </form>
       </section>
 
       <section className="admin-panel admin-booking-status" aria-labelledby="booking-telegram">
@@ -125,9 +245,7 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
             )}
             {!telegramDeliveryPaused && retryable && delivery.enabled === 1 && !sending && (
               <form action={retryBookingTelegram} className="admin-actions">
-                <input type="hidden" name="id" value={booking.id} />
-                {filters.status && <input type="hidden" name="status" value={filters.status} />}
-                {filters.after && <input type="hidden" name="after" value={filters.after} />}
+                <BookingFormFields id={booking.id} filters={filters} />
                 <button type="submit" className="admin-secondary" aria-describedby="telegram-retry-note">Повторить отправку</button>
                 <p id="telegram-retry-note" className="admin-muted">Сообщение уйдёт в текущий чат из настроек Telegram.</p>
               </form>

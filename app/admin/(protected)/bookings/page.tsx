@@ -14,6 +14,7 @@ const statusOptions: { status?: BookingStatus; label: string }[] = [
   { status: "pending", label: "Новые" },
   { status: "confirmed", label: "Подтверждённые" },
   { status: "declined", label: "Отклонённые" },
+  { status: "canceled", label: "Отменённые" },
 ];
 
 type InboxProps = {
@@ -72,7 +73,7 @@ export default async function BookingInbox({ searchParams }: InboxProps) {
                     <td><time dateTime={booking.departure_date}>{formatDepartureDate(booking.departure_date)}</time></td>
                     <td>{booking.people}</td>
                     <td>{formatMoney(booking.total)}</td>
-                    <td>{bookingStatusLabels[booking.status]}</td>
+                    <td><span className="admin-booking-badge" data-status={booking.status}>{bookingStatusLabels[booking.status]}</span></td>
                     <td><time dateTime={booking.created_at}>{formatBookingTime(booking.created_at)}</time></td>
                   </tr>
                 ))}
