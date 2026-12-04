@@ -1,3 +1,7 @@
+import { canDepart } from "./departure-capacity.mjs";
+
+export { canDepart, getToday } from "./departure-capacity.mjs";
+
 export type TourOption = {
   id: string;
   days: number;
@@ -36,6 +40,7 @@ export type Tour = {
   rating: number;
   reviewCount: number;
   departure: string;
+  bookingMode?: "private" | "shared";
   groupLimit: number;
   weekdays: number[];
   startDate?: string;
@@ -213,45 +218,40 @@ export const tours: Tour[] = [
 ];
 
 const somAmount = new Intl.NumberFormat("ru-RU");
-const bishkekDate = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Asia/Bishkek",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 export function formatMoney(amount: number) {
   return `${somAmount.format(amount)} сом`;
 }
 
-export function getToday() {
-  return bishkekDate.format(new Date());
+export function availableSeats(tour: Tour, date: string, reservedSeats?: Record<string, number>) {
+  if (tour.bookingMode !== "shared") return tour.groupLimit;
+
+  const reserved = reservedSeats && Object.hasOwn(reservedSeats, date) ? reservedSeats[date] : 0;
+  return Math.max(0, tour.groupLimit - Math.max(0, reserved));
 }
 
-export function canDepart(tour: Tour, date: string, today = getToday()) {
-  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today) {
-    return false;
-  }
-  if ((tour.startDate && date < tour.startDate) || (tour.endDate && date > tour.endDate)) return false;
+type UpcomingDepartureOptions = {
+  reservedSeats?: Record<string, number>;
+  people?: number;
+  excludeDate?: string;
+};
 
-  const calendarDate = new Date(`${date}T00:00:00Z`);
-  return Number.isFinite(calendarDate.getTime())
-    && calendarDate.toISOString().slice(0, 10) === date
-    && tour.weekdays.includes(calendarDate.getUTCDay());
-}
-
-export function getUpcomingDepartures(tour: Tour, today: string) {
+export function getUpcomingDepartures(tour: Tour, today: string, { reservedSeats, people = 1, excludeDate }: UpcomingDepartureOptions = {}) {
   const limit = 4;
   const start = tour.startDate && tour.startDate > today ? tour.startDate : today;
   const current = new Date(`${start}T00:00:00Z`);
   const dates: string[] = [];
-  if (!Number.isFinite(current.getTime())) return dates;
+  if (!Number.isFinite(current.getTime()) || !tour.weekdays.length || !Number.isInteger(people) || people < 1 || people > tour.groupLimit) {
+    return dates;
+  }
 
-  // A weekly schedule needs at most one week per departure.
-  for (let offset = 0; offset < 7 * limit && dates.length < limit; offset += 1) {
+  // Budget a week for each requested or potentially unavailable departure.
+  const reservedDates = tour.bookingMode === "shared" && reservedSeats ? Object.keys(reservedSeats).length : 0;
+  const scanLimit = 7 * (limit + reservedDates + Number(Boolean(excludeDate)));
+  for (let offset = 0; offset < scanLimit && dates.length < limit && current.getUTCFullYear() <= 9999; offset += 1) {
     const date = current.toISOString().slice(0, 10);
     if (tour.endDate && date > tour.endDate) break;
-    if (canDepart(tour, date, today)) dates.push(date);
+    if (date !== excludeDate && canDepart(tour, date, today) && availableSeats(tour, date, reservedSeats) >= people) dates.push(date);
     current.setUTCDate(current.getUTCDate() + 1);
   }
   return dates;

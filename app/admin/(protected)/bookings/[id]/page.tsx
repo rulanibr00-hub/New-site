@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
   bookingNoteMaxLength, bookingStatusLabels, formatBookingTime, formatDepartureDate, getBooking,
-  getBookingRescheduleOptions, inboxHref, isBookingId, readBookingFilters,
+  getBookingSchedule, inboxHref, isBookingId, readBookingFilters,
 } from "@/lib/admin-booking-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
 import { describeTelegramDeliveryError, telegramDeliveryPaused } from "@/lib/telegram-notifications";
@@ -35,7 +35,9 @@ function messageForError(code: unknown) {
   if (code === "invalid") return "Выберите подтверждение или отклонение заявки.";
   if (code === "storage") return "Не удалось обновить заявку. Попробуйте ещё раз.";
   if (code === "date") return "Выберите другую дату из расписания тура.";
-  if (code === "tour") return "Для переноса тур должен быть опубликован.";
+  if (code === "confirm-date") return "Дата выезда прошла или больше не входит в расписание тура.";
+  if (code === "tour") return "Для подтверждения или переноса тур должен быть опубликован.";
+  if (code === "capacity") return "На выбранный выезд осталось меньше мест, чем нужно для этой группы.";
   if (code === "reschedule-conflict") return "Дата или статус заявки изменились. Проверьте заявку перед переносом.";
   if (code === "cancel-conflict") return "Дата или статус заявки изменились. Проверьте заявку перед отменой.";
   if (code === "note") return `Заметка может содержать до ${bookingNoteMaxLength} знаков.`;
@@ -84,14 +86,18 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
 
   if (!booking) notFound();
 
-  let rescheduleOptions: ReturnType<typeof getBookingRescheduleOptions> | undefined;
-  if (booking.status === "confirmed") {
+  let schedule: ReturnType<typeof getBookingSchedule> | undefined;
+  if (booking.status === "pending" || booking.status === "confirmed") {
     try {
-      rescheduleOptions = getBookingRescheduleOptions(booking);
+      schedule = getBookingSchedule(booking);
     } catch (error) {
       console.error("Не удалось проверить расписание тура.", storageErrorCode(error));
     }
   }
+  const confirmationProblem = !schedule
+    ? schedule === null ? "Для подтверждения тур должен быть опубликован." : "Обновите страницу, чтобы проверить расписание."
+    : !schedule.scheduled ? messageForError("confirm-date")
+    : schedule.seats && schedule.seats.free < booking.people ? messageForError("capacity") : undefined;
 
   let delivery: ReturnType<typeof getTelegramBookingDelivery> | undefined;
   try {
@@ -116,11 +122,14 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
         </h2>
         <p>Поступила <time dateTime={booking.created_at}>{formatBookingTime(booking.created_at)}</time> по Бишкеку.</p>
         {booking.status === "pending" ? (
-          <form action={changeBookingStatus} className="admin-actions">
-            <BookingFormFields id={booking.id} filters={filters} />
-            <button type="submit" name="target" value="confirmed" className="admin-button">Подтвердить заявку</button>
-            <button type="submit" name="target" value="declined" className="admin-secondary">Отклонить заявку</button>
-          </form>
+          <>
+            {confirmationProblem && confirmationProblem !== errorMessage && <p className="admin-muted">{confirmationProblem}</p>}
+            <form action={changeBookingStatus} className="admin-actions">
+              <BookingFormFields id={booking.id} filters={filters} />
+              <button type="submit" name="target" value="confirmed" className="admin-button" disabled={Boolean(confirmationProblem)}>Подтвердить заявку</button>
+              <button type="submit" name="target" value="declined" className="admin-secondary">Отклонить заявку</button>
+            </form>
+          </>
         ) : (
           <p>Статус обновлён <time dateTime={booking.updated_at}>{formatBookingTime(booking.updated_at)}</time> по Бишкеку.</p>
         )}
@@ -145,6 +154,7 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
           )}
           <div><dt>Длительность, дней</dt><dd>{booking.days}</dd></div>
           <div><dt>Участники</dt><dd>{booking.people}</dd></div>
+          {schedule?.seats && <div><dt>Свободные места на выезд</dt><dd>{schedule.seats.free} из {schedule.seats.total}</dd></div>}
           <div><dt>Вариант</dt><dd>{booking.with_guide ? "С гидом" : "Без гида"}</dd></div>
           <div><dt>Стоимость тура</dt><dd>{formatMoney(booking.base)}</dd></div>
           <div><dt>Услуги гида</dt><dd>{formatMoney(booking.guide)}</dd></div>
@@ -155,7 +165,7 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
       {booking.status === "confirmed" && (
         <section className="admin-panel" aria-labelledby="booking-manage">
           <h2 id="booking-manage">Перенос и отмена</h2>
-          {rescheduleOptions?.examples.length ? (
+          {schedule?.examples.length ? (
             <form action={rescheduleBooking} className="admin-booking-form">
               <BookingFormFields id={booking.id} filters={filters} />
               <input type="hidden" name="expectedDepartureDate" value={booking.departure_date} />
@@ -165,26 +175,28 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
                   type="date"
                   name="departureDate"
                   id="booking-new-date"
-                  min={rescheduleOptions.minDate}
-                  max={rescheduleOptions.maxDate}
+                  min={schedule.minDate}
+                  max={schedule.maxDate}
                   list="booking-departure-examples"
                   aria-describedby="booking-date-help"
                   required
                 />
                 <datalist id="booking-departure-examples">
-                  {rescheduleOptions.examples.map((date) => <option key={date} value={date} />)}
+                  {schedule.examples.map((date) => <option key={date} value={date} />)}
                 </datalist>
-                <small id="booking-date-help">Ближайшие даты по расписанию тура — {rescheduleOptions.examples.map(formatDepartureDate).join(", ")}.</small>
+                <small id="booking-date-help">Ближайшие подходящие даты — {schedule.examples.map(formatDepartureDate).join(", ")}.</small>
               </div>
               <button type="submit" className="admin-button">Перенести выезд</button>
             </form>
           ) : (
             <p className="admin-muted">
-              {rescheduleOptions === undefined
+              {schedule === undefined
                 ? "Не удалось проверить расписание тура. Обновите страницу."
-                : rescheduleOptions === null
+                : schedule === null
                   ? "Для переноса тур должен быть опубликован."
-                  : "По расписанию тура других дат выезда нет."}
+                  : schedule.shared
+                    ? "На другие выезды пока нет мест для всей группы."
+                    : "По расписанию тура других дат выезда нет."}
             </p>
           )}
           <details className="admin-booking-cancel">

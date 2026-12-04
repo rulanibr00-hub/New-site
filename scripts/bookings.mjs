@@ -2,6 +2,7 @@ import { chmodSync, linkSync, lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
+import { canDepart, countReservedSeats, getPublishedDeparture } from "../lib/departure-capacity.mjs";
 import { assertPrivateDataDirectory, closeBookings, openBookings, privateDataDirectory, storageErrorCode } from "../lib/storage.mjs";
 
 const [command = "list", argument, ...extra] = process.argv.slice(2);
@@ -45,14 +46,37 @@ function updateStatus(db, bookingId, status) {
     WHERE id = ? AND status = 'pending'
   `).run(status, new Date().toISOString(), bookingId);
 
-  if (updated.changes) {
-    console.log(bookingId, status);
-    return;
-  }
+  if (updated.changes) return;
 
   const current = db.prepare("SELECT status FROM bookings WHERE id = ?").get(bookingId);
-  if (current?.status === status) console.log(bookingId, status);
-  else fail(current ? "Заявка уже обработана." : "Заявка не найдена.");
+  if (current?.status !== status) return current ? "Заявка уже обработана." : "Заявка не найдена.";
+}
+
+function confirmationRestriction(db, booking) {
+  const tour = getPublishedDeparture(db, booking.tour_slug);
+  if (tour === null) return "Тур снят с публикации. Подтвердить заявку сейчас нельзя.";
+  if (tour?.bookingMode !== "shared") return;
+
+  if (!canDepart(tour, booking.departure_date)) return "Выбранная дата больше недоступна.";
+  const reserved = countReservedSeats(db, booking.tour_slug, booking.departure_date);
+  if (reserved + booking.people > tour.groupLimit) return "На выбранную дату недостаточно свободных мест.";
+}
+
+function confirmBooking(db, bookingId) {
+  // The published capacity and newly confirmed total must stay consistent through the update.
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const pending = db.prepare(`
+      SELECT tour_slug, departure_date, people FROM bookings WHERE id = ? AND status = 'pending'
+    `).get(bookingId);
+    const restriction = pending && confirmationRestriction(db, pending);
+    const result = restriction || updateStatus(db, bookingId, "confirmed");
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 function openBackupSource() {
@@ -131,7 +155,12 @@ async function run() {
     const db = openBookings();
     if (command === "list") listBookings(db);
     else if (command === "show") showBooking(db, id);
-    else updateStatus(db, id, statuses[command]);
+    else {
+      const status = statuses[command];
+      const error = command === "confirm" ? confirmBooking(db, id) : updateStatus(db, id, status);
+      if (error) fail(error);
+      else console.log(id, status);
+    }
   } catch (error) {
     const code = storageErrorCode(error);
     if (command === "backup" && code === "EEXIST") fail("Файл резервной копии уже существует. Укажите другой путь.");

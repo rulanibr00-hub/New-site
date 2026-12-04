@@ -1,9 +1,10 @@
 import "server-only";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { ensureCatalog, getPublishedTour } from "@/lib/catalog-store";
+import { countReservedSeats, listReservedSeats } from "@/lib/departure-capacity.mjs";
 import { ensureReviews } from "@/lib/review-store";
 import { openBookings } from "@/lib/storage.mjs";
-import { canDepart, getToday, getUpcomingDepartures } from "@/lib/tours";
+import { availableSeats, canDepart, getToday, getUpcomingDepartures, type Tour } from "@/lib/tours";
 
 export const bookingStatusLabels = {
   pending: "Новая",
@@ -119,8 +120,7 @@ export function getBooking(id: string) {
   `).get(id) as BookingDetail | undefined;
 }
 
-export function transitionBooking(id: string, status: "confirmed" | "declined") {
-  const db = openBookings();
+function saveBookingStatus(db: DatabaseSync, id: string, status: "confirmed" | "declined") {
   const result = db.prepare(`
     UPDATE bookings SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'
   `).run(status, new Date().toISOString(), id);
@@ -132,14 +132,61 @@ export function transitionBooking(id: string, status: "confirmed" | "declined") 
   return current.status === status ? "saved" : "conflict";
 }
 
-export function getBookingRescheduleOptions(booking: Pick<BookingDetail, "tour_slug" | "departure_date">) {
+function hasRoom(db: DatabaseSync, tour: Tour, date: string, people: number) {
+  return tour.bookingMode !== "shared" || countReservedSeats(db, tour.slug, date) + people <= tour.groupLimit;
+}
+
+function withDepartureTransaction<Result>(change: (db: DatabaseSync) => Result) {
+  const db = ensureReviews(ensureCatalog());
+  // Serialize schedule and capacity checks with booking and catalog writes.
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = change(db);
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export function transitionBooking(id: string, status: "confirmed" | "declined") {
+  if (status === "declined") return saveBookingStatus(openBookings(), id, status);
+
+  return withDepartureTransaction((db) => {
+    const booking = getBooking(id);
+    if (!booking) return "missing";
+    if (booking.status === "confirmed") return "saved";
+    if (booking.status !== "pending") return "conflict";
+
+    const tour = getPublishedTour(booking.tour_slug, { includeRouteTrack: false });
+    if (!tour) return "tour";
+    if (!canDepart(tour, booking.departure_date)) return "confirm-date";
+    if (!hasRoom(db, tour, booking.departure_date, booking.people)) return "capacity";
+    return saveBookingStatus(db, id, status);
+  });
+}
+
+export function getBookingSchedule(booking: Pick<BookingDetail, "tour_slug" | "departure_date" | "people" | "status">) {
   const tour = getPublishedTour(booking.tour_slug, { includeRouteTrack: false });
   if (!tour) return null;
   const today = getToday();
+  const shared = tour.bookingMode === "shared";
+  const scheduled = canDepart(tour, booking.departure_date, today);
+  const reservedSeats = shared
+    ? listReservedSeats(openBookings(), today, tour.slug, { sharedOnly: false })[tour.slug]
+    : undefined;
   return {
+    scheduled,
+    seats: shared && scheduled ? { free: availableSeats(tour, booking.departure_date, reservedSeats), total: tour.groupLimit } : null,
+    shared,
     minDate: tour.startDate && tour.startDate > today ? tour.startDate : today,
     maxDate: tour.endDate,
-    examples: getUpcomingDepartures(tour, today).filter((date) => date !== booking.departure_date),
+    examples: booking.status === "confirmed" ? getUpcomingDepartures(tour, today, {
+      reservedSeats,
+      people: shared ? booking.people : 1,
+      excludeDate: booking.departure_date,
+    }) : [],
   };
 }
 
@@ -150,17 +197,7 @@ function isDepartureDate(value: unknown): value is string {
 export function updateBookingDeparture(id: string, expectedDate: unknown, departureDate: unknown) {
   if (!isDepartureDate(expectedDate) || !isDepartureDate(departureDate) || departureDate === expectedDate) return "date";
 
-  const db = ensureReviews(ensureCatalog());
-  // The tour schedule and the booking must stay consistent through the update.
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const result = moveConfirmedBooking(db, id, expectedDate, departureDate);
-    db.exec("COMMIT");
-    return result;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  return withDepartureTransaction((db) => moveConfirmedBooking(db, id, expectedDate, departureDate));
 }
 
 function moveConfirmedBooking(db: DatabaseSync, id: string, expectedDate: string, departureDate: string) {
@@ -173,6 +210,7 @@ function moveConfirmedBooking(db: DatabaseSync, id: string, expectedDate: string
   const tour = getPublishedTour(booking.tour_slug, { includeRouteTrack: false });
   if (!tour) return "tour";
   if (!canDepart(tour, departureDate)) return "date";
+  if (!hasRoom(db, tour, departureDate, booking.people)) return "capacity";
 
   db.prepare(`
     UPDATE bookings

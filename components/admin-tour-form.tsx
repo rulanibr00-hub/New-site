@@ -30,6 +30,12 @@ const textFields = [
 
 type TextField = typeof textFields[number]["name"];
 
+type BookingMode = NonNullable<Tour["bookingMode"]>;
+const bookingModes: { value: BookingMode; label: string }[] = [
+  { value: "private", label: "Индивидуальный тур" },
+  { value: "shared", label: "Сборный тур" },
+];
+
 const weekdays = [
   [1, "Понедельник"], [2, "Вторник"], [3, "Среда"], [4, "Четверг"],
   [5, "Пятница"], [6, "Суббота"], [0, "Воскресенье"],
@@ -75,6 +81,7 @@ export function AdminTourForm({ record, action }: Props) {
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [summary, setSummary] = useState(initial?.summary ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [bookingMode, setBookingMode] = useState<BookingMode>(initial?.bookingMode ?? "private");
   const [groupLimit, setGroupLimit] = useState(fieldNumber(initial?.groupLimit || null));
   const [startDate, setStartDate] = useState(initial?.startDate ?? "");
   const [endDate, setEndDate] = useState(initial?.endDate ?? "");
@@ -197,19 +204,33 @@ export function AdminTourForm({ record, action }: Props) {
             </label>
           </div>
           <p className="admin-tour-note">Границы периода можно оставить пустыми для регулярных выездов.</p>
-          <fieldset className="admin-tour-weekdays">
+          <fieldset className="admin-tour-choices">
             <legend>Дни выезда</legend>
             {weekdays.map(([day, label]) => (
-              <label key={day} className="admin-tour-weekday">
+              <label key={day} className="admin-tour-choice">
                 <input type="checkbox" checked={scheduledDays.includes(day)} onChange={() => toggleDay(day)} />
                 <span>{label}</span>
               </label>
             ))}
           </fieldset>
+          <fieldset className="admin-tour-choices">
+            <legend>Формат тура</legend>
+            {bookingModes.map(({ value, label }) => (
+              <label key={value} className="admin-tour-choice">
+                <input type="radio" name="bookingMode" value={value} checked={bookingMode === value}
+                  onChange={() => setBookingMode(value)} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </fieldset>
           <div className="admin-field admin-tour-group">
-            <label htmlFor={`${formId}-group`}>Размер группы</label>
+            <label htmlFor={`${formId}-group`}>{bookingMode === "shared" ? "Мест на выезд" : "Размер группы"}</label>
             <input id={`${formId}-group`} type="number" name="groupLimit" min={1} max={100} aria-describedby={`${formId}-group-help`} value={groupLimit} onChange={(event) => setGroupLimit(event.target.value)} />
-            <small id={`${formId}-group-help`}>Максимальное число человек в одной заявке.</small>
+            <small id={`${formId}-group-help`}>
+              {bookingMode === "shared"
+                ? "Общее число мест на одну дату выезда. Места занимают подтверждённые заявки."
+                : "Максимальное число человек в одной заявке."}
+            </small>
           </div>
         </section>
 

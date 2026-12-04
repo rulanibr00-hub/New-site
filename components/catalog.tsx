@@ -6,9 +6,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { canDepart, formatMoney, getUpcomingDepartures } from "../lib/tours";
+import { availableSeats, canDepart, formatMoney, getUpcomingDepartures } from "../lib/tours";
 import type { Tour } from "../lib/tours";
 import { FavoriteButton, useFavorites } from "./favorites";
+import { formatSeats, reservedSeatsForTour, type ReservedSeatsByTour } from "./seat-count";
 
 type Filters = { region: string; date: string; people?: number };
 
@@ -50,8 +51,8 @@ function filterQuery(filters: Filters, category = "") {
   return query.size ? `?${query}` : "";
 }
 
-function TourCard({ tour, search, eager, demo, hasDepartures, onRemove }: {
-  tour: Tour; search: string; eager: boolean; demo: boolean; hasDepartures: boolean; onRemove?: () => void;
+function TourCard({ tour, search, eager, demo, hasDepartures, seats, onRemove }: {
+  tour: Tour; search: string; eager: boolean; demo: boolean; hasDepartures: boolean; seats?: number; onRemove?: () => void;
 }) {
   const titleId = useId();
   const durations = [...new Set(tour.options.map((option) => option.days))].sort((a, b) => a - b);
@@ -78,6 +79,10 @@ function TourCard({ tour, search, eager, demo, hasDepartures, onRemove }: {
             )}
           </div>
           <h3 id={titleId}>{tour.title}</h3>
+          <p className="tour-card__mode">
+            {tour.bookingMode === "shared" ? "Сборный тур" : "Индивидуальный тур"}
+            {seats === undefined ? "" : ` · свободно ${formatSeats(seats)}`}
+          </p>
           {!hasDepartures && <p className="tour-card__availability">Ближайших выездов пока нет</p>}
           <div className="tour-card__footer">
             <span className="tour-card__duration">
@@ -95,15 +100,21 @@ function TourCard({ tour, search, eager, demo, hasDepartures, onRemove }: {
   );
 }
 
-function Cards({ tours, today, demo, search = "", onRemove }: {
-  tours: Tour[]; today: string; demo: boolean; search?: string; onRemove?: () => void;
+function Cards({ tours, today, demo, reservedSeats, selectedDate, search = "", onRemove }: {
+  tours: Tour[]; today: string; demo: boolean; reservedSeats: ReservedSeatsByTour;
+  selectedDate?: string; search?: string; onRemove?: () => void;
 }) {
   return (
     <div className="tour-grid">
-      {tours.map((tour, index) => (
-        <TourCard key={tour.slug} tour={tour} search={search} eager={index === 0} demo={demo}
-          hasDepartures={getUpcomingDepartures(tour, today).length > 0} onRemove={onRemove} />
-      ))}
+      {tours.map((tour, index) => {
+        const seats = reservedSeatsForTour(reservedSeats, tour.slug);
+        return (
+          <TourCard key={tour.slug} tour={tour} search={search} eager={index === 0} demo={demo}
+            hasDepartures={getUpcomingDepartures(tour, today, { reservedSeats: seats }).length > 0}
+            seats={tour.bookingMode === "shared" && selectedDate ? availableSeats(tour, selectedDate, seats) : undefined}
+            onRemove={onRemove} />
+        );
+      })}
     </div>
   );
 }
@@ -164,8 +175,8 @@ function CatalogSearch({ initial, regions, today, groupSizes, category, onSearch
   );
 }
 
-export function Catalog({ tours, today, headline, tagline, demo }: {
-  tours: Tour[]; today: string; headline: string; tagline: string; demo: boolean;
+export function Catalog({ tours, today, reservedSeats, headline, tagline, demo }: {
+  tours: Tour[]; today: string; reservedSeats: ReservedSeatsByTour; headline: string; tagline: string; demo: boolean;
 }) {
   const params = useSearchParams();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -177,12 +188,17 @@ export function Catalog({ tours, today, headline, tagline, demo }: {
   const groupSizes = Array.from({ length: maxGroup }, (_, index) => index + 1);
   const applied = readFilters(params, regions, today, groupSizes);
   const search = filterQuery(applied);
-  const displayed = tours.filter((tour) => (
-    (!category || tour.category === category) &&
-    (!applied.region || tour.region === applied.region) &&
-    (!applied.people || applied.people <= tour.groupLimit) &&
-    (!applied.date || canDepart(tour, applied.date, today))
-  ));
+  const displayed = tours.filter((tour) => {
+    if ((category && tour.category !== category) || (applied.region && tour.region !== applied.region)) return false;
+    const people = applied.people ?? 1;
+    if (people > tour.groupLimit) return false;
+    const seats = reservedSeatsForTour(reservedSeats, tour.slug);
+    if (applied.date) {
+      return canDepart(tour, applied.date, today) && availableSeats(tour, applied.date, seats) >= people;
+    }
+    return !applied.people || tour.bookingMode !== "shared"
+      || getUpcomingDepartures(tour, today, { reservedSeats: seats, people }).length > 0;
+  });
 
   function showResults(query: string) {
     const target = `/${query}#tours`;
@@ -229,7 +245,8 @@ export function Catalog({ tours, today, headline, tagline, demo }: {
           </nav>
         )}
         {(search || category) && <p className="catalog-section__result" role="status">Туров найдено — {displayed.length}</p>}
-        {displayed.length ? <Cards tours={displayed} today={today} demo={demo} search={filterQuery(applied, category)} /> : (
+        {displayed.length ? <Cards tours={displayed} today={today} demo={demo} reservedSeats={reservedSeats}
+          selectedDate={applied.date} search={filterQuery(applied, category)} /> : (
           <div className="catalog-empty">
             <Search size={32} aria-hidden="true" />
             <h3>{tours.length ? "Туры не найдены" : "Туры скоро появятся"}</h3>
@@ -241,7 +258,9 @@ export function Catalog({ tours, today, headline, tagline, demo }: {
   );
 }
 
-export function FavoritesCatalog({ tours, today, demo }: { tours: Tour[]; today: string; demo: boolean }) {
+export function FavoritesCatalog({ tours, today, demo, reservedSeats }: {
+  tours: Tour[]; today: string; demo: boolean; reservedSeats: ReservedSeatsByTour;
+}) {
   const favorites = useFavorites();
   const heading = useRef<HTMLHeadingElement>(null);
   const selected = tours.filter((tour) => favorites.includes(tour.slug));
@@ -251,7 +270,7 @@ export function FavoritesCatalog({ tours, today, demo }: { tours: Tour[]; today:
       <div className="catalog-section__header">
         <h1 id="favorites-title" ref={heading} tabIndex={-1}>Избранные туры</h1>
       </div>
-      {selected.length ? <Cards tours={selected} today={today} demo={demo} onRemove={() => heading.current?.focus()} /> : (
+      {selected.length ? <Cards tours={selected} today={today} demo={demo} reservedSeats={reservedSeats} onRemove={() => heading.current?.focus()} /> : (
         <div className="catalog-empty">
           <Heart size={34} aria-hidden="true" />
           <h2>У вас пока нет избранных туров</h2>

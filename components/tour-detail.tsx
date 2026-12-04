@@ -4,13 +4,14 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import {
-  ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Clock3,
+  ArrowLeft, ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3,
   Images, MapPin, Star, UsersRound, X,
 } from 'lucide-react';
 import type { PublicReview } from '../lib/review-types';
 import { formatMoney, tourDifficulties, type getPublicTourRoute, type Tour } from '../lib/tours';
 import { FavoriteButton } from './favorites';
 import { ReviewForm } from './review-form';
+import { formatSeats } from './seat-count';
 import { TourRouteMap } from './tour-route-map';
 
 type PublicTourRoute = ReturnType<typeof getPublicTourRoute>;
@@ -23,6 +24,7 @@ const tabs = [
 ] as const;
 
 const reviewDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'Asia/Bishkek' });
+const departureDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 function hasDetails(tour: Tour) {
   return Boolean(tour.meetingPoint || tour.bring?.length || tour.excludes?.length || tour.cancellation);
@@ -278,8 +280,9 @@ function TourSections({ tour, route, reviews }: { tour: Tour; route: PublicTourR
   );
 }
 
-export function TourDetail({ tour, demo, route, reviews, catalogHref, bookingHref }: {
+export function TourDetail({ tour, demo, route, reviews, catalogHref, bookingHref, departure }: {
   tour: Tour; demo: boolean; route: PublicTourRoute; reviews: PublicReview[]; catalogHref: string; bookingHref: string | null;
+  departure?: { date: string; seats: number };
 }) {
   const minPrice = Math.min(...tour.options.map(({ pricePerPerson }) => pricePerPerson));
   const hasGuide = tour.options.some(({ guidePerGroup }) => guidePerGroup !== null);
@@ -302,6 +305,7 @@ export function TourDetail({ tour, demo, route, reviews, catalogHref, bookingHre
               </span>
             )}
             <span><Clock3 aria-hidden="true" size={21} /> {durationLabel(tour)}</span>
+            <span>{tour.bookingMode === 'shared' ? 'Сборный тур' : 'Индивидуальный тур'}</span>
             <span>Выезд · {tour.departure}</span>
             {tour.difficulty && <span>Сложность · {tourDifficulties[tour.difficulty]}</span>}
             {minAge != null && (
@@ -320,6 +324,15 @@ export function TourDetail({ tour, demo, route, reviews, catalogHref, bookingHre
           </div>
           <div className="tour-booking-facts">
             <p><UsersRound aria-hidden="true" size={24} /> {hasGuide ? 'С гидом или без' : `Группа до ${tour.groupLimit} человек`}</p>
+            {departure && (
+              <p>
+                <CalendarDays aria-hidden="true" size={24} />
+                <span>
+                  <time dateTime={departure.date}>{departureDate.format(new Date(departure.date))}</time>
+                  {' · '}{departure.seats > 0 ? `свободно ${formatSeats(departure.seats)}` : 'свободных мест нет'}
+                </span>
+              </p>
+            )}
           </div>
           {bookingHref ? (
             <>

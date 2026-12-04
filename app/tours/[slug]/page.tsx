@@ -2,9 +2,12 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { TourDetail } from '../../../components/tour-detail';
+import { reservedSeatsForTour } from '../../../components/seat-count';
 import { getPublishedTour, getSiteSettings } from '../../../lib/catalog-store';
+import { listReservedSeats } from '../../../lib/departure-capacity.mjs';
 import { listApprovedReviews } from '../../../lib/review-store';
-import { canDepart, getPublicTourRoute, getToday, getUpcomingDepartures } from '../../../lib/tours';
+import { openBookings } from '../../../lib/storage.mjs';
+import { availableSeats, canDepart, getPublicTourRoute, getToday, getUpcomingDepartures } from '../../../lib/tours';
 import '../../detail.css';
 
 type PageProps = {
@@ -39,16 +42,22 @@ export default async function TourPage({ params, searchParams }: PageProps) {
   if (typeof category === 'string' && category && category === tour.category) {
     filters.set('category', category);
   }
-  if (typeof date === 'string' && canDepart(tour, date, today)) {
-    filters.set('date', date);
-  }
+  const selectedDate = typeof date === 'string' && canDepart(tour, date, today) ? date : undefined;
+  if (selectedDate) filters.set('date', selectedDate);
   if (typeof people === 'string' && /^[1-9]\d*$/.test(people) && Number(people) <= tour.groupLimit) {
     filters.set('people', people);
   }
 
   const query = filters.size > 0 ? `?${filters}` : '';
   const demo = getSiteSettings().demo;
-  const bookingHref = getUpcomingDepartures(tour, today).length > 0 ? `/tours/${tour.slug}/book${query}` : null;
+  const shared = tour.bookingMode === 'shared';
+  const reservedSeats = shared ? reservedSeatsForTour(listReservedSeats(openBookings(), today, tour.slug), tour.slug) : undefined;
+  const departures = getUpcomingDepartures(tour, today, { reservedSeats });
+  const bookingHref = departures.length ? `/tours/${tour.slug}/book${query}` : null;
+  const availabilityDate = selectedDate ?? departures[0];
+  const departure = shared && availabilityDate
+    ? { date: availabilityDate, seats: availableSeats(tour, availabilityDate, reservedSeats) }
+    : undefined;
   return (
     <TourDetail
       tour={{ ...tour, routeTrack: undefined }}
@@ -57,6 +66,7 @@ export default async function TourPage({ params, searchParams }: PageProps) {
       reviews={listApprovedReviews(tour.slug)}
       catalogHref={`/${query}#tours`}
       bookingHref={bookingHref}
+      departure={departure}
     />
   );
 }

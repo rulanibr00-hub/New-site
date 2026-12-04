@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { type DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { after } from "next/server";
 import { ensureCatalog, getPublishedTour } from "@/lib/catalog-store";
+import { countReservedSeats } from "@/lib/departure-capacity.mjs";
+import { ensureReviews } from "@/lib/review-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
 import { triggerTelegramDelivery } from "@/lib/telegram-notifications";
 import { ensureTelegram, queueTelegramBooking } from "@/lib/telegram-store";
@@ -104,6 +106,9 @@ function saveBooking(db: DatabaseSync, booking: NonNullable<ReturnType<typeof re
   if (!option || !quote) {
     return error("Доступные варианты тура изменились. Обновите параметры поездки.", 409, "availability_changed");
   }
+  if (tour.bookingMode === "shared" && countReservedSeats(db, tour.slug, date) + people > tour.groupLimit) {
+    return error("На выбранную дату недостаточно мест. Выберите другой выезд или уменьшите группу.", 409, "capacity_changed");
+  }
   if (quote.total !== quotedTotal) {
     return error("Стоимость тура обновилась. Обновите цену перед отправкой заявки.", 409, "price_changed");
   }
@@ -145,7 +150,7 @@ export async function POST(request: Request) {
 
   let response: Response;
   try {
-    const db = ensureTelegram(ensureCatalog());
+    const db = ensureTelegram(ensureReviews(ensureCatalog()));
     db.exec("BEGIN IMMEDIATE");
     try {
       response = saveBooking(db, booking);

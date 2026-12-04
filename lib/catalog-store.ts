@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { resolve } from "node:path";
 import { type DatabaseSync } from "node:sqlite";
+import { listReservedSeats } from "./departure-capacity.mjs";
 import { whatsappDigits } from "./messengers";
 import { reviewStats } from "./review-store";
 import { openBookings } from "./storage.mjs";
 import { isStoredTourMediaPath, storedTourMediaExists } from "./tour-media";
 import {
-  getToday, normalizeTourRouteTrack, parseRouteCoordinate, tourDifficulties, tourRouteLatitudeLimit, tourRoutePointLimit,
+  canDepart, getToday, normalizeTourRouteTrack, parseRouteCoordinate, tourDifficulties, tourRouteLatitudeLimit, tourRoutePointLimit,
   tourRouteTrackPayloadLimit, tours, type Tour, type TourDifficulty, type TourOption, type TourRoutePoint, type TourRouteTrack,
 } from "./tours";
 
@@ -308,13 +309,18 @@ function readTour(input: Record<string, unknown>, slug: string, publish: boolean
     throw new CatalogError("Дата начала выездов должна быть раньше даты окончания или совпадать с ней.");
   }
   const weekdays = readWeekdays(input.weekdays);
-  const groupLimit = integer(input.groupLimit, "Размер группы", 0, 100) ?? 0;
+  const bookingMode = input.bookingMode ?? previous?.bookingMode ?? "private";
+  if (bookingMode !== "private" && bookingMode !== "shared") throw new CatalogError("Выберите формат тура.");
+  const groupLimit = integer(input.groupLimit, bookingMode === "shared" ? "Мест на выезд" : "Размер группы", 0, 100) ?? 0;
   const options = items(input.options, "Варианты тура", 12).map(readOption);
   if (new Set(options.map((option) => option.id)).size !== options.length) {
     throw new CatalogError("Варианты тура должны иметь разные коды.");
   }
   if (publish) {
-    if (!groupLimit) throw new CatalogError("Укажите размер группы от 1 до 100 человек.");
+    if (!groupLimit) {
+      throw new CatalogError(bookingMode === "shared" ? "Укажите число мест на выезд от 1 до 100."
+        : "Укажите размер группы от 1 до 100 человек.");
+    }
     if (!options.length || options.some((option) => !option.days || !option.pricePerPerson)) {
       throw new CatalogError("Укажите длительность и цену за человека для каждого варианта тура.");
     }
@@ -338,6 +344,7 @@ function readTour(input: Record<string, unknown>, slug: string, publish: boolean
     rating: previous?.rating ?? 0,
     reviewCount: previous?.reviewCount ?? 0,
     departure: text(input.departure, "Место выезда", 100, required),
+    bookingMode,
     groupLimit,
     weekdays,
     options,
@@ -427,33 +434,50 @@ export function saveManagedTour(input: unknown, expectedRevision: number | null,
   const fields = asRecord(input, "Тур");
   const slug = text(fields.slug, "Адрес тура", 64, { required: true });
   if (!slugPattern.test(slug)) throw new CatalogError("Используйте в адресе тура строчные латинские буквы, цифры и дефисы.");
+  if (expectedRevision !== null) requireRevision(expectedRevision);
   const db = ensureCatalog();
-  const now = new Date().toISOString();
 
-  if (expectedRevision === null) {
-    const serialized = JSON.stringify(readTour(fields, slug, publish));
-    const inserted = db.prepare(`
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const current = expectedRevision === null ? undefined : db.prepare(`
+      SELECT ${tourColumns} FROM catalog_tours WHERE slug = ? AND revision = ?
+    `).get(slug, expectedRevision) as TourRow | undefined;
+    if (expectedRevision !== null && !current) {
+      throw new CatalogError("Тур уже изменён. Обновите страницу и повторите действие.");
+    }
+    const tour = readTour(fields, slug, publish, current ? JSON.parse(current.draft) as Tour : undefined);
+    if (publish && tour.bookingMode === "shared") {
+      const today = getToday();
+      const reservations = listReservedSeats(db, today, slug, { sharedOnly: false })[slug] ?? {};
+      for (const [date, seats] of Object.entries(reservations)) {
+        if (seats > tour.groupLimit && canDepart(tour, date, today)) {
+          throw new CatalogError(`На дату ${date} уже подтверждены заявки на ${seats} чел. Укажите вместимость не меньше ${seats}.`);
+        }
+      }
+    }
+
+    const serialized = JSON.stringify(tour);
+    const now = new Date().toISOString();
+    const saved = (current ? db.prepare(`
+      UPDATE catalog_tours SET draft = ?, published = ?, published_revision = ?,
+        revision = revision + 1, updated_at = ?
+      WHERE slug = ? AND revision = ? RETURNING ${tourColumns}
+    `).get(serialized, publish ? serialized : current.published, publish ? current.revision + 1 : current.published_revision,
+      now, slug, current.revision) : db.prepare(`
       INSERT INTO catalog_tours (slug, draft, published, revision, published_revision, updated_at)
       VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(slug) DO NOTHING RETURNING ${tourColumns}
-    `).get(slug, serialized, publish ? serialized : null, publish ? 1 : null, now) as TourRow | undefined;
-    if (!inserted) throw new CatalogError("Такой адрес тура уже используется. Выберите другой адрес.");
-    return managedTour(inserted);
+    `).get(slug, serialized, publish ? serialized : null, publish ? 1 : null, now)) as TourRow | undefined;
+    if (!saved) {
+      throw new CatalogError(current ? "Тур уже изменён. Обновите страницу и повторите действие."
+        : "Такой адрес тура уже используется. Выберите другой адрес.");
+    }
+    const result = managedTour(saved);
+    db.exec("COMMIT");
+    return result;
+  } catch (cause) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw cause;
   }
-
-  requireRevision(expectedRevision);
-  const current = db.prepare(`
-    SELECT ${tourColumns} FROM catalog_tours WHERE slug = ? AND revision = ?
-  `).get(slug, expectedRevision) as TourRow | undefined;
-  if (!current) throw new CatalogError("Тур уже изменён. Обновите страницу и повторите действие.");
-  const serialized = JSON.stringify(readTour(fields, slug, publish, JSON.parse(current.draft) as Tour));
-  const saved = db.prepare(`
-    UPDATE catalog_tours SET draft = ?, published = ?, published_revision = ?,
-      revision = revision + 1, updated_at = ?
-    WHERE slug = ? AND revision = ? RETURNING ${tourColumns}
-  `).get(serialized, publish ? serialized : current.published, publish ? expectedRevision + 1 : current.published_revision,
-    now, slug, expectedRevision) as TourRow | undefined;
-  if (!saved) throw new CatalogError("Тур уже изменён. Обновите страницу и повторите действие.");
-  return managedTour(saved);
 }
 
 export function unpublishManagedTour(slug: string, expectedRevision: number): ManagedTour {

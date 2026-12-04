@@ -360,6 +360,8 @@
 }
 
 .tour-booking-facts {
+  display: grid;
+  gap: 8px;
   border-top: 1px solid var(--line);
   margin: 17px 0 18px;
   padding-top: 17px;

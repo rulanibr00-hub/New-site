@@ -26,6 +26,7 @@ function readTourFields(data: FormData, existingSlug: string | null) {
     summary: data.get("summary"),
     description: data.get("description"),
     departure: data.get("departure"),
+    bookingMode: data.get("bookingMode"),
     groupLimit: data.get("groupLimit"),
     weekdays: data.getAll("weekdays"),
     startDate: data.get("startDate"),

@@ -6,20 +6,24 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Minus, Plus, Users } from "lucide-react";
 import { hasMessenger, telegramUrl, whatsappUrl, type MessengerHandles } from "../lib/messengers";
-import { canDepart, formatMoney, getUpcomingDepartures, priceTour, type Tour } from "../lib/tours";
+import { availableSeats, canDepart, formatMoney, getUpcomingDepartures, priceTour, type Tour } from "../lib/tours";
+import { formatSeats } from "./seat-count";
 
 type BookingFormProps = {
   tour: Tour;
   demo: boolean;
   today: string;
   initialPeople: number;
+  initialPeopleSelected: boolean;
   initialDate: string;
+  reservedSeats?: Record<string, number>;
   tourHref: string;
   messengers: MessengerHandles;
 };
 
 type BookingField = "date" | "name" | "contact" | "parameters";
-type BookingError = { message: string; field?: BookingField; refreshPrice?: boolean };
+type BookingRefresh = "price" | "availability";
+type BookingError = { message: string; field?: BookingField; refresh?: BookingRefresh };
 
 const weekdayNames = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "UTC" });
@@ -35,18 +39,19 @@ function durationLabel(days: number) {
   return `${days} ${form === "one" ? "день" : form === "few" ? "дня" : "дней"}`;
 }
 
-export function BookingForm({ tour, demo, today, initialPeople, initialDate, tourHref, messengers }: BookingFormProps) {
+export function BookingForm({ tour, demo, today, initialPeople, initialPeopleSelected, initialDate, reservedSeats, tourHref, messengers }: BookingFormProps) {
   const router = useRouter();
   const [optionId, setOptionId] = useState(tour.options[0].id);
   const [people, setPeople] = useState(initialPeople);
+  const [peopleSelected, setPeopleSelected] = useState(initialPeopleSelected);
   const [date, setDate] = useState(initialDate);
   const [withGuide, setWithGuide] = useState(false);
   const [ready, setReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<BookingError | null>(null);
   const [receipt, setReceipt] = useState<{ id: string; total: number; date: string } | null>(null);
-  const [isRefreshing, startPriceRefresh] = useTransition();
-  const [reviewPrice, setReviewPrice] = useState(false);
+  const [isRefreshing, startRefresh] = useTransition();
+  const [reviewRefresh, setReviewRefresh] = useState<BookingRefresh | null>(null);
   const requestIds = useRef(new Map<string, string | undefined>());
   const inFlight = useRef(false);
   const successHeading = useRef<HTMLHeadingElement>(null);
@@ -55,10 +60,17 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
 
   const option = tour.options.find((item) => item.id === optionId);
   const quote = option ? priceTour(tour, option.id, people, withGuide) : null;
+  const shared = tour.bookingMode === "shared";
   const hasValidDate = date !== "" && canDepart(tour, date, today);
   const hasInvalidDate = date !== "" && !hasValidDate;
-  const departures = getUpcomingDepartures(tour, today);
-  const hasDates = departures.length > 0;
+  const scheduled = getUpcomingDepartures(tour, today);
+  const remaining = shared && hasValidDate ? availableSeats(tour, date, reservedSeats) : undefined;
+  const capacityIssue = remaining !== undefined && people > remaining;
+  const departures = shared ? getUpcomingDepartures(tour, today, {
+    reservedSeats, people: peopleSelected ? people : 1, excludeDate: capacityIssue ? date : undefined,
+  }) : scheduled;
+  const hasDates = scheduled.length > 0;
+  const groupLimit = remaining ?? tour.groupLimit;
   const availableDays = weekdaysInOrder.filter((day) => tour.weekdays.includes(day)).map((day) => weekdayNames[day]);
   const daysLabel = availableDays.length === 7 ? "Выезды каждый день" : `Выезды в ${availableDays.join(", ")}`;
   const period = [
@@ -66,10 +78,16 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
     tour.endDate && `по ${dateFormat.format(new Date(tour.endDate))}`,
   ].filter(Boolean).join(" ");
   const dateNote = period ? `${daysLabel} · ${period}` : daysLabel;
+  const capacityNote = remaining === 0 ? "На эту дату свободных мест нет. Выберите другой выезд."
+    : remaining === undefined ? undefined
+    : `Свободно ${formatSeats(remaining)}.${capacityIssue ? " Выберите другой выезд или уменьшите число участников." : ""}`;
   const dateError = error?.field === "date" ? error.message : undefined;
   const nameError = error?.field === "name" ? error.message : undefined;
   const contactError = error?.field === "contact" ? error.message : undefined;
   const parameterError = error?.field === "parameters" ? error.message : undefined;
+  const dateMessage = !hasDates ? "Сейчас нет доступных дат выезда." : dateError
+    ?? (hasInvalidDate ? `Выберите другую дату. ${dateNote}.` : capacityNote)
+    ?? (departures.length === 0 ? "Для выбранного числа участников нет свободных выездов." : dateNote);
   const changedParameters = !option ? "Выберите доступную длительность."
     : people > tour.groupLimit ? `Уменьшите группу до ${tour.groupLimit} чел.`
     : withGuide && option.guidePerGroup === null ? "Для этого варианта доступна поездка без гида." : undefined;
@@ -92,8 +110,10 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
   }, [error]);
 
   useEffect(() => {
-    if (reviewPrice) (totalPrice.current ?? document.getElementById("booking-parameters"))?.focus();
-  }, [reviewPrice]);
+    if (!reviewRefresh || isRefreshing) return;
+    if (reviewRefresh === "availability") document.getElementById("booking-date")?.focus();
+    else (totalPrice.current ?? document.getElementById("booking-parameters"))?.focus();
+  }, [reviewRefresh, isRefreshing]);
 
   function clearFieldError(field: BookingField) {
     if (error?.field === field) setError(null);
@@ -101,21 +121,32 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
 
   function selectDate(value: string) {
     setDate(value);
+    if (shared && !peopleSelected && canDepart(tour, value, today)) {
+      setPeople(Math.min(2, Math.max(1, availableSeats(tour, value, reservedSeats))));
+    }
     clearFieldError("date");
   }
 
-  function refreshPrice() {
-    startPriceRefresh(() => {
+  function changePeople(adjustment: number) {
+    setPeopleSelected(true);
+    setPeople((count) => Math.max(1, Math.min(tour.groupLimit, count + adjustment)));
+    if (error?.field === "parameters" || (capacityIssue && error?.field === "date")) setError(null);
+  }
+
+  function refreshBooking() {
+    const kind = summaryError?.refresh;
+    if (!kind) return;
+    startRefresh(() => {
       router.refresh();
       setError(null);
-      setReviewPrice(true);
+      setReviewRefresh(kind);
     });
   }
 
   async function submitBooking(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || inFlight.current || isRefreshing || error?.refreshPrice || !hasDates) return;
-    setReviewPrice(false);
+    if (!ready || inFlight.current || isRefreshing || error?.refresh || !hasDates) return;
+    setReviewRefresh(null);
 
     if (!hasValidDate) {
       setError({ field: "date", message: date ? `Выберите другую дату. ${dateNote}.` : "Укажите дату выезда." });
@@ -123,6 +154,10 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
     }
     if (!option || !quote) {
       setError({ field: "parameters", message: changedParameters ?? "Проверьте параметры поездки." });
+      return;
+    }
+    if (capacityIssue) {
+      setError({ field: "date", message: capacityNote ?? "Выберите выезд со свободными местами." });
       return;
     }
 
@@ -156,6 +191,7 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
     }
 
     inFlight.current = true;
+    if (shared) setPeopleSelected(true);
     setError(null);
     setIsSubmitting(true);
     const controller = new AbortController();
@@ -171,12 +207,14 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
 
       if (!response.ok || typeof result?.id !== "string" || typeof result?.total !== "number") {
         const priceChanged = response.status === 409 && result?.code === "price_changed";
+        const capacityChanged = response.status === 409 && result?.code === "capacity_changed";
         const availabilityChanged = response.status === 409 && result?.code === "availability_changed";
         setError({
           message: priceChanged
             ? "Стоимость тура изменилась. Обновите расчёт и проверьте итоговую сумму."
+            : capacityChanged ? "Число свободных мест изменилось. Обновите доступность выездов."
             : typeof result?.error === "string" ? result.error : "Не удалось отправить заявку. Попробуйте ещё раз.",
-          refreshPrice: priceChanged || availabilityChanged,
+          refresh: priceChanged ? "price" : capacityChanged || availabilityChanged ? "availability" : undefined,
         });
         return;
       }
@@ -235,20 +273,23 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
           <fieldset className="booking-card booking-section" aria-labelledby="booking-parameters" disabled={busy}>
             <h2 id="booking-parameters" tabIndex={-1} className="booking-section-heading">Параметры поездки</h2>
             {(parameterError || changedParameters) && <p className="booking-error" role="alert">{parameterError ?? changedParameters}</p>}
-            {hasDates && (
+            {departures.length > 0 && (
               <fieldset className="booking-departures">
-                <legend>Ближайшие выезды</legend>
+                <legend>{capacityIssue ? "Другие выезды со свободными местами" : "Ближайшие выезды"}</legend>
                 <div className="booking-departure-grid">
                   {departures.map((departure) => {
                     const calendarDate = new Date(departure);
+                    const seats = shared ? formatSeats(availableSeats(tour, departure, reservedSeats)) : undefined;
                     return (
                       <label className="booking-departure-option" key={departure}>
                         <input type="radio" name="departure-date-choice" value={departure}
-                          aria-label={dateFormat.format(calendarDate)} checked={date === departure}
+                          aria-label={dateFormat.format(calendarDate) + (seats ? `, свободно ${seats}` : "")}
+                          checked={date === departure}
                           onChange={() => selectDate(departure)} />
                         <span>
                           <time dateTime={departure}>{shortDateFormat.format(calendarDate)}</time>
                           <small>{weekdayNames[calendarDate.getUTCDay()]}</small>
+                          {seats && <small>{seats}</small>}
                         </span>
                       </label>
                     );
@@ -259,11 +300,11 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
             <div className="booking-field-grid">
               <div className="booking-field">
                 <label htmlFor="booking-date">Дата выезда</label>
-                <input id="booking-date" name="date" type="date" min={departures[0]} max={tour.endDate} value={date} required disabled={!hasDates}
-                  aria-invalid={Boolean(dateError) || hasInvalidDate || undefined} aria-describedby="booking-date-note"
+                <input id="booking-date" name="date" type="date" min={scheduled[0]} max={tour.endDate} value={date} required disabled={!hasDates}
+                  aria-invalid={Boolean(dateError) || hasInvalidDate || capacityIssue || undefined} aria-describedby="booking-date-note"
                   onChange={(event) => selectDate(event.target.value)} />
-                <small id="booking-date-note" className={dateError || hasInvalidDate ? "booking-field-error" : undefined} aria-live="polite">
-                  {!hasDates ? "Сейчас нет доступных дат выезда." : dateError ?? (hasInvalidDate ? `Выберите другую дату. ${dateNote}.` : dateNote)}
+                <small id="booking-date-note" className={dateError || hasInvalidDate || capacityIssue ? "booking-field-error" : undefined} aria-live="polite">
+                  {dateMessage}
                 </small>
               </div>
               <label className="booking-field" htmlFor="booking-duration">
@@ -286,15 +327,13 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
             <div className="booking-group">
               <span className="booking-field">Участники <small>До {tour.groupLimit} человек в группе</small></span>
               <div className="booking-stepper">
-                <button type="button" aria-label="Убрать участника" disabled={people <= 1} onClick={() => {
-                  setPeople((count) => Math.max(1, Math.min(tour.groupLimit, count - 1)));
-                  clearFieldError("parameters");
-                }}><Minus aria-hidden="true" size={16} /></button>
+                <button type="button" aria-label="Убрать участника" disabled={people <= 1} onClick={() => changePeople(-1)}>
+                  <Minus aria-hidden="true" size={16} />
+                </button>
                 <output aria-live="polite" aria-label="Число участников">{people}</output>
-                <button type="button" aria-label="Добавить участника" disabled={people >= tour.groupLimit} onClick={() => {
-                  setPeople((count) => Math.min(tour.groupLimit, count + 1));
-                  clearFieldError("parameters");
-                }}><Plus aria-hidden="true" size={16} /></button>
+                <button type="button" aria-label="Добавить участника" disabled={people >= groupLimit} onClick={() => changePeople(1)}>
+                  <Plus aria-hidden="true" size={16} />
+                </button>
               </div>
             </div>
             <fieldset className="booking-guide">
@@ -305,7 +344,7 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
                     setWithGuide(false);
                     clearFieldError("parameters");
                   }} />
-                  <span>Без гида <small>Самостоятельная прогулка</small></span>
+                  <span>Без гида <small>{shared ? "Без услуг гида" : "Самостоятельная прогулка"}</small></span>
                 </label>
                 {option && option.guidePerGroup !== null && (
                   <label className="booking-guide-option">
@@ -355,6 +394,7 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
             <h2>{tour.title}</h2>
             <p className="booking-summary-region"><MapPin size={16} aria-hidden="true" /> {tour.region}</p>
             <ul className="booking-summary-meta">
+              <li>{shared ? "Сборный тур" : "Индивидуальный тур"}</li>
               {option && <li><Clock size={16} aria-hidden="true" /> {durationLabel(option.days)}</li>}
               <li><Users size={16} aria-hidden="true" /> {people} чел.</li>
               {hasValidDate && <li><CalendarDays size={16} aria-hidden="true" /> {dateFormat.format(new Date(date))}</li>}
@@ -369,13 +409,19 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
             {summaryError && (
               <div ref={submissionError} className="booking-error" tabIndex={-1}>
                 <p role="alert">{summaryError.message}</p>
-                {summaryError.refreshPrice && <button className="booking-refresh" type="button" onClick={refreshPrice} disabled={isRefreshing}>
-                  {isRefreshing ? "Обновляем расчёт…" : "Обновить расчёт"}
+                {summaryError.refresh && <button className="booking-refresh" type="button" onClick={refreshBooking} disabled={isRefreshing}>
+                  {summaryError.refresh === "price" ? "Обновить расчёт" : "Обновить доступность"}
                 </button>}
               </div>
             )}
-            {reviewPrice && <p className="booking-review-price" role="status">Проверьте параметры и итоговую сумму перед отправкой заявки.</p>}
-            <button className="button booking-submit" type="submit" form="booking-form" disabled={!ready || busy || !hasDates || Boolean(summaryError?.refreshPrice)}>
+            {reviewRefresh && (
+              <p className="booking-review-price" role="status">
+                {reviewRefresh === "price" ? "Проверьте параметры и итоговую сумму перед отправкой заявки."
+                  : "Проверьте доступность выездов перед отправкой заявки."}
+              </p>
+            )}
+            <button className="button booking-submit" type="submit" form="booking-form"
+              disabled={!ready || busy || departures.length === 0 || capacityIssue || Boolean(summaryError?.refresh)}>
               {isSubmitting ? "Отправляем…" : "Отправить заявку"} <ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
