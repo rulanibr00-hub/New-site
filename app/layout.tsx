@@ -48,6 +48,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 <Link href="/about">О нас</Link>
                 <Link href="/faq">Вопросы и ответы</Link>
                 <Link href="/contacts">Контакты</Link>
+                <Link href="/privacy">Конфиденциальность</Link>
+                <Link href="/terms">Условия бронирования</Link>
                 {whatsapp && <a href={whatsappUrl(whatsapp)} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
                 {telegram && <a href={telegramUrl(telegram)} target="_blank" rel="noopener noreferrer">Telegram</a>}
                 {instagram && <a href={instagramUrl(instagram)} target="_blank" rel="noopener noreferrer">Instagram</a>}

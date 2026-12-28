@@ -98,6 +98,7 @@ export function ReviewForm({ tourSlug }: { tourSlug: string }) {
           <label>Сайт<input name="website" tabIndex={-1} autoComplete="off" /></label>
         </div>
       </fieldset>
+      <p className="review-note">Отправляя отзыв, вы соглашаетесь на публикацию имени и текста после проверки. Подробнее в <a href="/privacy" target="_blank">политике конфиденциальности</a>.</p>
       {error && <p className="review-error" role="alert" tabIndex={-1} ref={message}>{error}</p>}
       <button className="button" type="submit" disabled={busy}>{busy ? "Отправляем…" : "Отправить отзыв"}</button>
     </form>

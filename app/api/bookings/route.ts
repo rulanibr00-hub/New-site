@@ -20,7 +20,7 @@ const maxBodyBytes = 8192;
 function readBooking(input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
 
-  const { requestId, tourSlug, optionId, date, people, withGuide, name, contact, quotedTotal } =
+  const { requestId, tourSlug, optionId, date, people, withGuide, name, contact, quotedTotal, consent } =
     input as Record<string, unknown>;
 
   if (
@@ -30,6 +30,7 @@ function readBooking(input: unknown) {
     typeof date !== "string" || date.length !== 10 ||
     typeof people !== "number" || !Number.isSafeInteger(people) || people < 1 ||
     typeof withGuide !== "boolean" ||
+    consent !== true ||
     typeof name !== "string" || name.length > 100 ||
     typeof contact !== "string" || contact.length > 160 ||
     typeof quotedTotal !== "number" || !Number.isSafeInteger(quotedTotal)

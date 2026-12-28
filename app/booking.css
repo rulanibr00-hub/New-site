@@ -527,3 +527,12 @@
   flex-basis: 100%;
   margin: 0;
 }
+
+.booking-consent {
+  margin-top: 1rem;
+}
+
+.booking-consent label {
+  display: block;
+  font-weight: 400;
+}

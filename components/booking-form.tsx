@@ -18,7 +18,7 @@ type BookingFormProps = {
   messengers: MessengerHandles;
 };
 
-type BookingField = "date" | "name" | "contact" | "parameters";
+type BookingField = "date" | "name" | "contact" | "consent" | "parameters";
 type BookingError = { message: string; field?: BookingField; refreshPrice?: boolean };
 
 const weekdayNames = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
@@ -69,6 +69,7 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
   const dateError = error?.field === "date" ? error.message : undefined;
   const nameError = error?.field === "name" ? error.message : undefined;
   const contactError = error?.field === "contact" ? error.message : undefined;
+  const consentError = error?.field === "consent" ? error.message : undefined;
   const parameterError = error?.field === "parameters" ? error.message : undefined;
   const changedParameters = !option ? "Выберите доступную длительность."
     : people > tour.groupLimit ? `Уменьшите группу до ${tour.groupLimit} чел.`
@@ -140,7 +141,13 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
       return;
     }
 
+    if (form.get("consent") !== "on") {
+      setError({ field: "consent", message: "Подтвердите согласие на обработку персональных данных." });
+      return;
+    }
+
     const data = {
+      consent: true,
       tourSlug: tour.slug,
       optionId: option.id,
       date,
@@ -342,6 +349,14 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
                   onChange={() => clearFieldError("contact")} />
                 {contactError && <small id="booking-contact-error" className="booking-field-error" aria-live="polite">{contactError}</small>}
               </div>
+            </div>
+            <div className="booking-field booking-consent">
+              <label>
+                <input name="consent" type="checkbox" required onChange={() => clearFieldError("consent")}
+                  aria-invalid={Boolean(consentError) || undefined} />{" "}
+                Я согласен(на) на обработку персональных данных и принимаю <Link href="/privacy" target="_blank">политику конфиденциальности</Link> и <Link href="/terms" target="_blank">условия бронирования</Link>.
+              </label>
+              {consentError && <small className="booking-field-error" aria-live="polite">{consentError}</small>}
             </div>
             <p id="booking-contact-note" className="booking-help">{demo
               ? "Для проверки формы используйте тестовое имя и контакт."
