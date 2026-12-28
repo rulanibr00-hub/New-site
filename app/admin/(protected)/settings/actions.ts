@@ -31,6 +31,13 @@ export async function updateSiteSettings(previous: SettingsState, form: FormData
       whatsapp: form.get("whatsapp"),
       telegram: form.get("telegram"),
       instagram: form.get("instagram"),
+      legalName: form.get("legalName"),
+      orgRole: form.get("orgRole") ?? "",
+      taxId: form.get("taxId"),
+      registration: form.get("registration"),
+      address: form.get("address"),
+      licenseNumber: form.get("licenseNumber"),
+      insurance: form.get("insurance"),
       demo: form.get("demo") === "on",
     }, revision);
 

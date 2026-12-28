@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { getSiteSettings } from "@/lib/catalog-store";
+import { organizationDetails } from "@/lib/organization";
 import { instagramUrl, telegramUrl, whatsappUrl } from "@/lib/messengers";
 
 export const metadata = { title: "Контакты" };
 export const dynamic = "force-dynamic";
 
 export default function Contacts() {
-  const { email, phone, whatsapp, telegram, instagram } = getSiteSettings();
+  const settings = getSiteSettings();
+  const { email, phone, whatsapp, telegram, instagram } = settings;
+  const details = organizationDetails(settings);
 
   return (
     <main className="shell info-page">
@@ -24,6 +27,16 @@ export default function Contacts() {
             {instagram && <a href={instagramUrl(instagram)} target="_blank" rel="noopener noreferrer">Instagram</a>}
             .
           </p>
+        )}
+        {details.length > 0 && (
+          <>
+            <h2>Реквизиты</h2>
+            <dl className="org-details">
+              {details.map(({ label, value }) => (
+                <div key={label}><dt>{label}</dt><dd style={{ whiteSpace: "pre-line" }}>{value}</dd></div>
+              ))}
+            </dl>
+          </>
         )}
         <h2>Связаться с организатором</h2>
         <p>Выберите поездку и оставьте телефон или почту в заявке. Организатор использует эти контакты, чтобы согласовать детали поездки.</p>

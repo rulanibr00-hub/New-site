@@ -31,9 +31,19 @@ export type SiteSettings = {
   whatsapp: string;
   telegram: string;
   instagram: string;
+  legalName: string;
+  orgRole: OrgRole;
+  taxId: string;
+  registration: string;
+  address: string;
+  licenseNumber: string;
+  insurance: string;
   demo: boolean;
   revision: number;
 };
+
+export const orgRoles = { "": "Не указан", operator: "Туроператор", agent: "Турагент" } as const;
+export type OrgRole = keyof typeof orgRoles;
 
 type SettingsContent = Omit<SiteSettings, "revision">;
 type TourRow = {
@@ -57,7 +67,10 @@ const phonePattern = /^\+?[\d\p{Zs}()-]+$/u;
 const telegramHandlePattern = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
 const instagramHandlePattern = /^(?!.*\.\.)[A-Za-z0-9._]{1,30}$/;
 // Settings saved before messengers were added do not contain these fields.
-const settingsFallback = { email: "", whatsapp: "", telegram: "", instagram: "" };
+const settingsFallback = {
+  email: "", whatsapp: "", telegram: "", instagram: "",
+  legalName: "", orgRole: "" as OrgRole, taxId: "", registration: "", address: "", licenseNumber: "", insurance: "",
+};
 const controlCharacters = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u;
 const initialized = new WeakSet<DatabaseSync>();
 const tourColumns = "draft, published, revision, published_revision, updated_at";
@@ -501,6 +514,14 @@ export function saveSiteSettings(input: unknown, expectedRevision: number): Site
   }
   const telegram = readHandle(data.telegram, "Telegram", telegramHandlePattern, /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\//i);
   const instagram = readHandle(data.instagram, "Instagram", instagramHandlePattern, /^(?:https?:\/\/)?(?:www\.)?instagram\.com\//i);
+  const orgRole = text(data.orgRole, "Статус организации", 20);
+  if (!Object.hasOwn(orgRoles, orgRole)) throw new CatalogError("Выберите статус организации из списка.");
+  const legalName = text(data.legalName, "Юридическое название", 200);
+  const taxId = text(data.taxId, "ИНН", 40);
+  const registration = text(data.registration, "Регистрационные данные", 200);
+  const address = text(data.address, "Адрес", 300);
+  const licenseNumber = text(data.licenseNumber, "Номер в реестре или лицензии", 200);
+  const insurance = text(data.insurance, "Страхование туристов", 1000, { multiline: true });
   if (typeof data.demo !== "boolean") throw new CatalogError("Укажите режим работы каталога.");
   const db = ensureCatalog();
   const current = db.prepare("SELECT content, revision FROM site_settings WHERE id = 1 AND revision = ?")
@@ -521,6 +542,13 @@ export function saveSiteSettings(input: unknown, expectedRevision: number): Site
     whatsapp,
     telegram,
     instagram,
+    legalName,
+    orgRole: orgRole as OrgRole,
+    taxId,
+    registration,
+    address,
+    licenseNumber,
+    insurance,
     demo: data.demo,
   };
   const row = db.prepare(`

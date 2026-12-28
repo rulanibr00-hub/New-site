@@ -4,7 +4,7 @@ import { ImagePlus } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { updateSiteSettings } from "@/app/admin/(protected)/settings/actions";
 import { supportedImageTypes, uploadAdminImage } from "@/lib/admin-media-upload";
-import type { SiteSettings } from "@/lib/catalog-store";
+import { orgRoles, type SiteSettings } from "@/lib/catalog-store";
 import { defaultAboutImage } from "@/lib/site";
 
 export function SiteSettingsForm({ settings }: { settings: SiteSettings }) {
@@ -117,6 +117,35 @@ export function SiteSettingsForm({ settings }: { settings: SiteSettings }) {
           <span>Демонстрационный режим</span>
         </label>
         <p className="admin-muted">В деморежиме посетители видят отметку о тестовом каталоге. Перед выключением проверьте опубликованные программы, цены, даты и контакты.</p>
+      </fieldset>
+      <fieldset className="admin-panel" disabled={pending || uploading}>
+        <h2>Данные организации</h2>
+        <p className="admin-muted">Эти данные подставляются в политику конфиденциальности, условия бронирования и показываются на странице «Контакты». Пустые поля на сайте не выводятся.</p>
+        <div className="admin-grid">
+          <label className="admin-field">Юридическое название
+            <input name="legalName" maxLength={200} placeholder="ОсОО или ИП, как в документах" value={values.legalName} onChange={(event) => change("legalName", event.target.value)} />
+          </label>
+          <label className="admin-field">Статус
+            <select name="orgRole" value={values.orgRole} onChange={(event) => change("orgRole", event.target.value as SiteSettings["orgRole"])}>
+              {Object.entries(orgRoles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className="admin-field">ИНН
+            <input name="taxId" maxLength={40} value={values.taxId} onChange={(event) => change("taxId", event.target.value)} />
+          </label>
+          <label className="admin-field">Регистрационные данные
+            <input name="registration" maxLength={200} placeholder="Номер и дата регистрации" value={values.registration} onChange={(event) => change("registration", event.target.value)} />
+          </label>
+          <label className="admin-field">Адрес
+            <input name="address" maxLength={300} value={values.address} onChange={(event) => change("address", event.target.value)} />
+          </label>
+          <label className="admin-field">Номер в реестре или лицензии
+            <input name="licenseNumber" maxLength={200} value={values.licenseNumber} onChange={(event) => change("licenseNumber", event.target.value)} />
+          </label>
+          <label className="admin-field admin-field-wide">Страхование туристов
+            <textarea name="insurance" rows={3} maxLength={1000} placeholder="Страховая компания, номер полиса или договора, что покрывает" value={values.insurance} onChange={(event) => change("insurance", event.target.value)} />
+          </label>
+        </div>
       </fieldset>
       <div className="admin-actions">
         <button className="admin-button" type="submit" disabled={pending || uploading}>{pending ? "Сохраняем…" : "Сохранить настройки"}</button>

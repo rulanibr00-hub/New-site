@@ -564,3 +564,17 @@
 .faq-list details p {
   margin: 0.6rem 0 0;
 }
+
+.org-details {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+}
+
+.org-details dt {
+  font-weight: 600;
+}
+
+.org-details dd {
+  margin: 0;
+}
