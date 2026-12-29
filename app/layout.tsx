@@ -4,29 +4,49 @@ import { connection } from "next/server";
 import { Mountain } from "lucide-react";
 import { FavoritesProvider } from "@/components/favorites";
 import { SiteHeader } from "@/components/site-header";
+import { FloatingContact } from "@/components/floating-contact";
+import { VisitTracker } from "@/components/visit-tracker";
 import { getSiteSettings } from "@/lib/catalog-store";
 import { instagramUrl, telegramUrl, whatsappUrl } from "@/lib/messengers";
 import { publicSiteUrl } from "@/lib/site";
+import { jsonLd, organizationData } from "@/lib/structured-data";
 import "./globals.css";
 import "./catalog.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
   const { name, tagline, demo } = getSiteSettings();
+  const site = publicSiteUrl(demo);
+  const title = `${name} — туры по Кыргызстану`;
   return {
-    title: { default: `${name} — туры по Кыргызстану`, template: `%s | ${name}` },
+    ...(site && { metadataBase: site }),
+    title: { default: title, template: `%s | ${name}` },
     description: tagline,
-    robots: publicSiteUrl(demo) ? undefined : { index: false, follow: false },
+    robots: site ? undefined : { index: false, follow: false },
+    openGraph: {
+      type: "website",
+      siteName: name,
+      locale: "ru_RU",
+      title,
+      description: tagline,
+      ...(site && { images: [{ url: "/tours/hero.webp" }] }),
+    },
+    twitter: { card: "summary_large_image", title, description: tagline },
   };
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   await connection();
-  const { name, demo, whatsapp, telegram, instagram } = getSiteSettings();
+  const settings = getSiteSettings();
+  const { name, demo, whatsapp, telegram, instagram } = settings;
+  const site = publicSiteUrl(demo);
   return (
     <html lang="ru">
       <body>
+        {site && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(organizationData(settings, site)) }} />}
         <FavoritesProvider>
+          <VisitTracker />
+          <FloatingContact whatsapp={whatsapp} telegram={telegram} />
           <a href="#page-content" className="skip-link">К содержанию</a>
           <SiteHeader siteName={name} />
           {demo && (

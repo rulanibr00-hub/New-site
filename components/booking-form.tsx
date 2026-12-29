@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Minus, Plus, Users } from "lucide-react";
+import { detectVisitSource } from "../lib/visit-input";
 import { hasMessenger, telegramUrl, whatsappUrl, type MessengerHandles } from "../lib/messengers";
 import { canDepart, formatMoney, getUpcomingDepartures, priceTour, type Tour } from "../lib/tours";
 
@@ -148,6 +149,7 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
 
     const data = {
       consent: true,
+      source: detectVisitSource(),
       tourSlug: tour.slug,
       optionId: option.id,
       date,
@@ -171,7 +173,7 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, requestId: requestIds.current.get(serialized) }),
+        body: JSON.stringify({ ...data, website: String(form.get("website") ?? ""), requestId: requestIds.current.get(serialized) }),
         signal: controller.signal,
       });
       const result = await response.json().catch(() => null);
@@ -349,6 +351,9 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
                   onChange={() => clearFieldError("contact")} />
                 {contactError && <small id="booking-contact-error" className="booking-field-error" aria-live="polite">{contactError}</small>}
               </div>
+            </div>
+            <div className="review-trap" aria-hidden="true">
+              <label>Сайт<input name="website" tabIndex={-1} autoComplete="off" /></label>
             </div>
             <div className="booking-field booking-consent">
               <label>

@@ -1,11 +1,14 @@
 // Page texts are plain text with a tiny markup, so an editor can never inject HTML:
-//   "## Heading", "- list item" and blank-line separated paragraphs.
+//   "## Heading" ("# Title" for a section title on the home page), "- list item" and blank-line separated paragraphs.
 // "{{key}}" is replaced with a site setting; a line whose value is empty is dropped.
 
 export const editablePages = {
   privacy: { title: "Политика конфиденциальности", path: "/privacy" },
   terms: { title: "Условия бронирования", path: "/terms" },
   faq: { title: "Вопросы и ответы", path: "/faq" },
+  homeSteps: { title: "Главная: как это работает", path: "/" },
+  homeWhy: { title: "Главная: почему мы", path: "/" },
+  homeHelp: { title: "Главная: не нашли тур", path: "/" },
 } as const;
 
 export type PageSlug = keyof typeof editablePages;
@@ -21,7 +24,7 @@ export const placeholderKeys = [
 ] as const;
 
 export type PageBlock =
-  | { type: "heading"; text: string }
+  | { type: "heading"; text: string; level: 1 | 2 }
   | { type: "list"; items: string[] }
   | { type: "paragraph"; text: string };
 
@@ -61,9 +64,10 @@ export function parseBlocks(body: string): PageBlock[] {
       list = [];
     };
     for (const line of lines) {
-      if (line.startsWith("## ")) {
+      if (line.startsWith("## ") || line.startsWith("# ")) {
         flush();
-        blocks.push({ type: "heading", text: line.slice(3).trim() });
+        const level = line.startsWith("## ") ? 2 : 1;
+        blocks.push({ type: "heading", text: line.slice(level + 1).trim(), level });
       } else if (line.startsWith("- ")) {
         if (paragraph.length) flush();
         list.push(line.slice(2).trim());
@@ -92,7 +96,7 @@ export const defaultPages: Record<PageSlug, string> = {
 - Отзыв: имя, оценка, текст отзыва и, если вы указали, номер заявки.
 - Избранные туры хранятся только в вашем браузере. На наш сервер они не отправляются.
 
-Сайт не использует рекламные и аналитические счётчики. Файлы cookie нужны только организатору для входа в панель управления, посетителям они не выдаются.
+Сайт считает посещения без cookie и без сохранения IP-адреса: запоминается только страница, дата и источник перехода (например, название сайта или мессенджера), чтобы понимать, откуда приходят гости. Если в браузере включён запрет отслеживания (Do Not Track), посещения не считаются. Рекламных счётчиков нет. Файлы cookie нужны только организатору для входа в панель управления, посетителям они не выдаются.
 
 ## Зачем нужны данные
 - Контакт из заявки нужен, чтобы организатор подтвердил дату и места и связался с вами по поездке.
@@ -152,4 +156,23 @@ export const defaultPages: Record<PageSlug, string> = {
 
 ## Как сохранить понравившиеся туры?
 Нажмите на сердечко на карточке тура. Все отмеченные туры собраны на странице «Избранное».`,
+
+  homeSteps: `# Как это работает
+## 1. Выберите тур
+Сравните маршруты в каталоге: у каждого есть программа, длительность и список того, что входит в цену.
+## 2. Оставьте заявку
+Укажите дату, число участников и контакт. Стоимость для вашей группы видна до отправки.
+## 3. Получите подтверждение
+Организатор проверит места и свяжется с вами, чтобы согласовать детали поездки.`,
+
+  homeWhy: `# Почему выбирают нас
+## Цена видна заранее
+Стоимость для вашей группы считается на сайте до отправки заявки, без скрытых доплат.
+## Понятная программа
+В каждом туре есть маршрут по дням, список включённых услуг и то, что взять с собой.
+## Ответ от организатора
+Заявку проверяет сам организатор и связывается с вами в удобном мессенджере или по телефону.`,
+
+  homeHelp: `# Не нашли подходящий тур?
+Напишите нам: подскажем маршрут под вашу группу, даты и бюджет.`,
 };

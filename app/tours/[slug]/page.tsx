@@ -4,6 +4,8 @@ import { connection } from 'next/server';
 import { TourDetail } from '../../../components/tour-detail';
 import { getPublishedTour, getSiteSettings } from '../../../lib/catalog-store';
 import { listApprovedReviews } from '../../../lib/review-store';
+import { publicSiteUrl } from '../../../lib/site';
+import { jsonLd, tourData } from '../../../lib/structured-data';
 import { canDepart, getPublicTourRoute, getToday, getUpcomingDepartures } from '../../../lib/tours';
 import '../../detail.css';
 
@@ -22,7 +24,21 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const tour = getPublishedTour(slug, { includeRouteTrack: false });
 
-  return tour ? { title: tour.title, description: tour.summary } : {};
+  if (!tour) return {};
+  const site = publicSiteUrl(getSiteSettings().demo);
+  return {
+    title: tour.title,
+    description: tour.summary,
+    ...(site && { alternates: { canonical: `/tours/${tour.slug}` } }),
+    openGraph: {
+      type: 'website',
+      title: tour.title,
+      description: tour.summary,
+      locale: 'ru_RU',
+      ...(site && { url: `/tours/${tour.slug}`, images: [{ url: tour.image }] }),
+    },
+    twitter: { card: 'summary_large_image', title: tour.title, description: tour.summary },
+  };
 }
 
 export default async function TourPage({ params, searchParams }: PageProps) {
@@ -49,7 +65,10 @@ export default async function TourPage({ params, searchParams }: PageProps) {
   const query = filters.size > 0 ? `?${filters}` : '';
   const demo = getSiteSettings().demo;
   const bookingHref = getUpcomingDepartures(tour, today).length > 0 ? `/tours/${tour.slug}/book${query}` : null;
+  const site = publicSiteUrl(demo);
   return (
+    <>
+    {site && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(tourData(tour, site, true)) }} />}
     <TourDetail
       tour={{ ...tour, routeTrack: undefined }}
       demo={demo}
@@ -58,5 +77,6 @@ export default async function TourPage({ params, searchParams }: PageProps) {
       catalogHref={`/${query}#tours`}
       bookingHref={bookingHref}
     />
+    </>
   );
 }

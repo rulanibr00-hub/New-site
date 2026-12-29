@@ -4,6 +4,8 @@ import { after } from "next/server";
 import { ensureCatalog, getPublishedTour } from "@/lib/catalog-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
 import { triggerTelegramDelivery } from "@/lib/telegram-notifications";
+import { recordBookingSource, ensureStats } from "@/lib/stats-store";
+import { cleanVisitSource } from "@/lib/visit-input";
 import { ensureTelegram, queueTelegramBooking } from "@/lib/telegram-store";
 import { canDepart, priceTour } from "@/lib/tours";
 
@@ -14,13 +16,15 @@ type SavedBooking = { id: string; total: number; request_hash: string };
 const emailedContact = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phoneContact = /^\+?[\d\p{Zs}()-]+$/u;
 const contactControls = /\p{Cc}/u;
+const maxPerContactPerHour = 5;
+const maxPerHour = 100;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const maxBodyBytes = 8192;
 
 function readBooking(input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
 
-  const { requestId, tourSlug, optionId, date, people, withGuide, name, contact, quotedTotal, consent } =
+  const { requestId, tourSlug, optionId, date, people, withGuide, name, contact, quotedTotal, consent, source } =
     input as Record<string, unknown>;
 
   if (
@@ -46,7 +50,7 @@ function readBooking(input: unknown) {
   ) return null;
 
   return { requestId: requestId?.toLowerCase() ?? null, tourSlug, optionId, date, people, withGuide,
-    name: cleanName, contact: cleanContact, quotedTotal };
+    name: cleanName, contact: cleanContact, quotedTotal, source: cleanVisitSource(source) };
 }
 
 function json(body: object, status: number) {
@@ -87,7 +91,7 @@ async function readBody(body: ReadableStream<Uint8Array>) {
 }
 
 function saveBooking(db: DatabaseSync, booking: NonNullable<ReturnType<typeof readBooking>>) {
-  const { requestId, ...fields } = booking;
+  const { requestId, source, ...fields } = booking;
   const { tourSlug, optionId, date, people, withGuide, name, contact, quotedTotal } = fields;
   const hash = createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 
@@ -109,6 +113,16 @@ function saveBooking(db: DatabaseSync, booking: NonNullable<ReturnType<typeof re
     return error("Стоимость тура обновилась. Обновите цену перед отправкой заявки.", 409, "price_changed");
   }
 
+  // Spam protection: the same contact or the whole site cannot flood the inbox.
+  const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const sameContact = db.prepare("SELECT COUNT(*) AS count FROM bookings WHERE contact = ? AND created_at > ?")
+    .get(contact, hourAgo) as { count: number };
+  const allRecent = db.prepare("SELECT COUNT(*) AS count FROM bookings WHERE created_at > ?")
+    .get(hourAgo) as { count: number };
+  if (sameContact.count >= maxPerContactPerHour || allRecent.count >= maxPerHour) {
+    return error("Сейчас поступает слишком много заявок. Попробуйте позже или напишите организатору.", 429);
+  }
+
   const id = "TT-" + randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
   const now = new Date().toISOString();
   const values: SQLInputValue[] = [
@@ -122,6 +136,7 @@ function saveBooking(db: DatabaseSync, booking: NonNullable<ReturnType<typeof re
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id, total, request_hash
   `).get(...values) as SavedBooking;
+  recordBookingSource(db, inserted.id, source);
   queueTelegramBooking(db, inserted.id, tour.category);
   return savedResponse(inserted, hash);
 }
@@ -138,6 +153,9 @@ export async function POST(request: Request) {
   try {
     const body = await readBody(request.body);
     if (body.tooLarge) return error("Данные заявки слишком большие.", 413);
+    // Hidden field that only automated senders fill in: pretend the request was accepted, store nothing.
+    const trap = body.value && typeof body.value === "object" ? (body.value as { website?: unknown }).website : undefined;
+    if (typeof trap === "string" && trap.trim()) return json({ id: "TT-" + randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase(), total: 0 }, 201);
     booking = readBooking(body.value);
   } catch {
     return error("Проверьте данные заявки.");
@@ -146,7 +164,7 @@ export async function POST(request: Request) {
 
   let response: Response;
   try {
-    const db = ensureTelegram(ensureCatalog());
+    const db = ensureStats(ensureTelegram(ensureCatalog()));
     db.exec("BEGIN IMMEDIATE");
     try {
       response = saveBooking(db, booking);

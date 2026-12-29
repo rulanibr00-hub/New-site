@@ -140,3 +140,11 @@ export function deleteReview(id: string) {
     .get(id) as { tour_slug: string } | undefined;
   return row?.tour_slug ?? null;
 }
+
+export function listLatestReviews(limit: number) {
+  return ensureReviews().prepare(`
+    SELECT id, tour_slug, author, rating, body, verified, created_at
+    FROM reviews WHERE status = 'approved'
+    ORDER BY created_at DESC, id DESC LIMIT ?
+  `).all(limit) as Pick<StoredReview, "id" | "tour_slug" | "author" | "rating" | "body" | "verified" | "created_at">[];
+}
