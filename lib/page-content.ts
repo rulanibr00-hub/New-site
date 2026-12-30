@@ -51,9 +51,12 @@ export function fillPlaceholders(body: string, values: Partial<Record<string, st
   const lines = body.split("\n").flatMap((line) => {
     let empty = false;
     const filled = line.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
-      const value = values[key]?.trim() ?? "";
-      if (!value) empty = true;
-      return value;
+      const raw = values[key] ?? "";
+      if (!raw.trim()) {
+        empty = true;
+        return "";
+      }
+      return raw.replace(/^[ \t]+/, "").trimEnd();
     });
     return empty ? [] : [filled];
   });
