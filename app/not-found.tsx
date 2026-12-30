@@ -1,12 +1,14 @@
 import Link from "next/link";
+import { getT } from "@/lib/locale";
 
-export default function NotFound() {
+export default async function NotFound() {
+  const { t } = await getT();
   return (
     <main className="shell info-page">
       <article>
-        <h1>Страница не найдена</h1>
-        <p>Посмотрите доступные маршруты в каталоге.</p>
-        <Link className="button" href="/#tours">К списку туров</Link>
+        <h1>{t("notfound.title")}</h1>
+        <p>{t("notfound.text")}</p>
+        <Link className="button" href="/#tours">{t("notfound.link")}</Link>
       </article>
     </main>
   );

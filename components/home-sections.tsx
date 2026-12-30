@@ -5,6 +5,8 @@ import { parseBlocks, type PageBlock } from "../lib/page-content";
 import { renderPageBody } from "../lib/page-render";
 import { listLatestReviews } from "../lib/review-store";
 import { getSiteSettings } from "../lib/catalog-store";
+import { intlTag, translator, type Locale } from "../lib/i18n";
+import { localizeTour } from "../lib/tours";
 
 type Card = { title: string; text: string };
 
@@ -28,14 +30,14 @@ function cards(body: string): { title: string; items: Card[]; intro: string } {
   return { title, items, intro };
 }
 
-const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "Asia/Bishkek" });
-
-export function HomeSections() {
+export function HomeSections({ locale = "ru" }: { locale?: Locale }) {
+  const t = translator(locale);
+  const dateFormat = new Intl.DateTimeFormat(intlTag(locale), { dateStyle: "long", timeZone: "Asia/Bishkek" });
   const settings = getSiteSettings();
-  const steps = cards(renderPageBody("homeSteps").body);
-  const why = cards(renderPageBody("homeWhy").body);
-  const help = cards(renderPageBody("homeHelp").body);
-  const titles = new Map(listPublishedTours().map((tour) => [tour.slug, tour.title]));
+  const steps = cards(renderPageBody("homeSteps", locale).body);
+  const why = cards(renderPageBody("homeWhy", locale).body);
+  const help = cards(renderPageBody("homeHelp", locale).body);
+  const titles = new Map(listPublishedTours().map((tour) => [tour.slug, localizeTour(tour, locale).title]));
   const reviews = listLatestReviews(3).filter((review) => titles.has(review.tour_slug));
   const { whatsapp, telegram, instagram } = settings;
 
@@ -63,15 +65,15 @@ export function HomeSections() {
       )}
       {reviews.length > 0 && (
         <section className="shell home-section" aria-labelledby="home-reviews-title">
-          <h2 id="home-reviews-title">Отзывы гостей</h2>
+          <h2 id="home-reviews-title">{t("home.reviews")}</h2>
           <ul className="home-cards">
             {reviews.map((review) => (
               <li key={review.id}>
-                <p className="home-review-stars" role="img" aria-label={`Оценка ${review.rating} из 5`}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</p>
+                <p className="home-review-stars" role="img" aria-label={t("tour.reviewAria", { n: review.rating })}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</p>
                 <p style={{ whiteSpace: "pre-line" }}>{review.body.length > 220 ? `${review.body.slice(0, 220).trimEnd()}…` : review.body}</p>
                 <p className="home-review-meta">
                   <strong>{review.author}</strong>
-                  {review.verified === 1 && " · участник поездки"}
+                  {review.verified === 1 && ` · ${t("home.verified")}`}
                   {" · "}<Link href={`/tours/${review.tour_slug}`}>{titles.get(review.tour_slug)}</Link>
                   {" · "}<time dateTime={review.created_at}>{dateFormat.format(new Date(review.created_at))}</time>
                 </p>
@@ -85,10 +87,10 @@ export function HomeSections() {
           <h2 id="home-help-title">{help.title}</h2>
           {help.intro && <p style={{ whiteSpace: "pre-line" }}>{help.intro}</p>}
           <div className="home-help-actions">
-            {whatsapp && <a className="button" href={whatsappUrl(whatsapp, "Здравствуйте! Помогите подобрать тур.")} target="_blank" rel="noopener noreferrer">Написать в WhatsApp</a>}
-            {telegram && <a className="button" href={telegramUrl(telegram, "Здравствуйте! Помогите подобрать тур.")} target="_blank" rel="noopener noreferrer">Написать в Telegram</a>}
+            {whatsapp && <a className="button" href={whatsappUrl(whatsapp, t("home.helpMessage"))} target="_blank" rel="noopener noreferrer">{t("home.writeWhatsapp")}</a>}
+            {telegram && <a className="button" href={telegramUrl(telegram, t("home.helpMessage"))} target="_blank" rel="noopener noreferrer">{t("home.writeTelegram")}</a>}
             {instagram && <a className="button" href={instagramUrl(instagram)} target="_blank" rel="noopener noreferrer">Instagram</a>}
-            {!whatsapp && !telegram && <Link className="button" href="/contacts">Контакты</Link>}
+            {!whatsapp && !telegram && <Link className="button" href="/contacts">{t("home.contacts")}</Link>}
           </div>
         </section>
       )}

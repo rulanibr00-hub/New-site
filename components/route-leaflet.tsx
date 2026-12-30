@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useT } from "./locale-provider";
 import type { LayerGroup, LeafletMouseEvent, Map as LeafletMap, Marker } from "leaflet";
 import type { LocatedTourRoutePoint, TourRouteTrack } from "@/lib/tours";
 import "leaflet/dist/leaflet.css";
@@ -59,6 +60,7 @@ function fitRoute(
 export function RouteLeaflet({
   points, track, selectedIndex, meetingIndex, onSelect, onPick, showReset = false, allowPageScroll = false,
 }: RouteLeafletProps) {
+  const t = useT();
   const canvas = useRef<HTMLDivElement>(null);
   const geometry = useRef({ points, track });
   const handlers = useRef({ onSelect, onPick });
@@ -102,8 +104,8 @@ export function RouteLeaflet({
       instance.attributionControl.setPrefix(false);
       leaflet.control.zoom({
         position: "topright",
-        zoomInTitle: "Приблизить карту",
-        zoomOutTitle: "Отдалить карту",
+        zoomInTitle: t("map.zoomIn"),
+        zoomOutTitle: t("map.zoomOut"),
       }).addTo(instance);
 
       const tiles = leaflet.tileLayer(tilesUrl, { attribution: tilesCredit, maxZoom: 19, noWrap: true });
@@ -149,7 +151,7 @@ export function RouteLeaflet({
       observer?.disconnect();
       map?.remove();
     };
-  }, [allowPageScroll]);
+  }, [allowPageScroll, t]);
 
   useEffect(() => {
     if (!runtime) return;
@@ -206,7 +208,7 @@ export function RouteLeaflet({
       }).addTo(pins);
 
       const element = marker.getElement();
-      const label = point.index === meetingIndex ? `Место встречи. ${point.title}` : point.title;
+      const label = point.index === meetingIndex ? t("map.pinMeeting", { title: point.title }) : point.title;
       element?.setAttribute("aria-label", `${point.index + 1}. ${label}`);
       element?.addEventListener("keydown", (event) => {
         if (event.key !== " ") return;
@@ -217,7 +219,7 @@ export function RouteLeaflet({
       marker.on("click", () => handlers.current.onSelect?.(point.index));
       markers.set(point.index, marker);
     }
-  }, [meetingIndex, points, runtime]);
+  }, [meetingIndex, points, runtime, t]);
 
   useEffect(() => {
     if (!runtime) return;
@@ -233,15 +235,15 @@ export function RouteLeaflet({
 
   return (
     <div className="route-leaflet" data-map-status={status} data-picking={onPick ? "true" : undefined}>
-      <div className="route-leaflet__canvas" ref={canvas} role="region" aria-label="Интерактивная карта маршрута" />
+      <div className="route-leaflet__canvas" ref={canvas} role="region" aria-label={t("map.canvas")} />
       {runtime && showReset && (points.length > 0 || track) && (
         <button type="button" className="route-leaflet__reset" onClick={() => fitRoute(runtime.map, runtime.leaflet, geometry.current)}>
-          Весь маршрут
+          {t("map.fit")}
         </button>
       )}
       {status !== "ready" && (
         <p className="route-leaflet__status" role="status">
-          {status === "loading" ? "Загружаем карту…" : status === "tiles-failed" ? "Подложка карты недоступна." : "Карта недоступна."}
+          {status === "loading" ? t("map.loading") : status === "tiles-failed" ? t("map.tilesFailed") : t("map.unavailable")}
         </p>
       )}
     </div>

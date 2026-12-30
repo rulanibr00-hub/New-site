@@ -7,7 +7,9 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Minus, Plus, Users } from "lucide-react";
 import { detectVisitSource } from "../lib/visit-input";
 import { hasMessenger, telegramUrl, whatsappUrl, type MessengerHandles } from "../lib/messengers";
-import { canDepart, formatMoney, getUpcomingDepartures, priceTour, type Tour } from "../lib/tours";
+import { canDepart, formatMoney as formatSom, getUpcomingDepartures, priceTour, type Tour } from "../lib/tours";
+import { dayCount, intlTag, weekdayShort } from "../lib/i18n";
+import { useLocale, useT } from "./locale-provider";
 
 type BookingFormProps = {
   tour: Tour;
@@ -22,22 +24,20 @@ type BookingFormProps = {
 type BookingField = "date" | "name" | "contact" | "consent" | "parameters";
 type BookingError = { message: string; field?: BookingField; refreshPrice?: boolean };
 
-const weekdayNames = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
-const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "UTC" });
-const shortDateFormat = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
-const dayPlural = new Intl.PluralRules("ru-RU");
 const weekdaysInOrder = [1, 2, 3, 4, 5, 6, 0];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phonePattern = /^\+?[\d\p{Zs}()-]+$/u;
 const controlCharacters = /\p{Cc}/u;
 
-function durationLabel(days: number) {
-  const form = dayPlural.select(days);
-  return `${days} ${form === "one" ? "день" : form === "few" ? "дня" : "дней"}`;
-}
-
 export function BookingForm({ tour, demo, today, initialPeople, initialDate, tourHref, messengers }: BookingFormProps) {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
+  const weekdayNames = weekdayShort[locale];
+  const dateFormat = new Intl.DateTimeFormat(intlTag(locale), { dateStyle: "long", timeZone: "UTC" });
+  const shortDateFormat = new Intl.DateTimeFormat(intlTag(locale), { day: "numeric", month: "short", timeZone: "UTC" });
+  const durationLabel = (days: number) => dayCount(locale, days);
+  const formatMoney = (amount: number) => formatSom(amount, locale);
   const [optionId, setOptionId] = useState(tour.options[0].id);
   const [people, setPeople] = useState(initialPeople);
   const [date, setDate] = useState(initialDate);
@@ -61,10 +61,10 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
   const departures = getUpcomingDepartures(tour, today);
   const hasDates = departures.length > 0;
   const availableDays = weekdaysInOrder.filter((day) => tour.weekdays.includes(day)).map((day) => weekdayNames[day]);
-  const daysLabel = availableDays.length === 7 ? "Выезды каждый день" : `Выезды в ${availableDays.join(", ")}`;
+  const daysLabel = availableDays.length === 7 ? t("book.everyDay") : t("book.onDays", { days: availableDays.join(", ") });
   const period = [
-    tour.startDate && `с ${dateFormat.format(new Date(tour.startDate))}`,
-    tour.endDate && `по ${dateFormat.format(new Date(tour.endDate))}`,
+    tour.startDate && t("book.periodFrom", { date: dateFormat.format(new Date(tour.startDate)) }),
+    tour.endDate && t("book.periodTo", { date: dateFormat.format(new Date(tour.endDate)) }),
   ].filter(Boolean).join(" ");
   const dateNote = period ? `${daysLabel} · ${period}` : daysLabel;
   const dateError = error?.field === "date" ? error.message : undefined;
@@ -72,9 +72,9 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
   const contactError = error?.field === "contact" ? error.message : undefined;
   const consentError = error?.field === "consent" ? error.message : undefined;
   const parameterError = error?.field === "parameters" ? error.message : undefined;
-  const changedParameters = !option ? "Выберите доступную длительность."
-    : people > tour.groupLimit ? `Уменьшите группу до ${tour.groupLimit} чел.`
-    : withGuide && option.guidePerGroup === null ? "Для этого варианта доступна поездка без гида." : undefined;
+  const changedParameters = !option ? t("book.errOption")
+    : people > tour.groupLimit ? t("book.errGroup", { n: tour.groupLimit })
+    : withGuide && option.guidePerGroup === null ? t("book.errGuide") : undefined;
   const summaryError = error && !error.field ? error : null;
   const busy = isSubmitting || isRefreshing;
 
@@ -120,11 +120,11 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
     setReviewPrice(false);
 
     if (!hasValidDate) {
-      setError({ field: "date", message: date ? `Выберите другую дату. ${dateNote}.` : "Укажите дату выезда." });
+      setError({ field: "date", message: date ? t("book.otherDate", { note: dateNote }) : t("book.errNoDate") });
       return;
     }
     if (!option || !quote) {
-      setError({ field: "parameters", message: changedParameters ?? "Проверьте параметры поездки." });
+      setError({ field: "parameters", message: changedParameters ?? t("book.errParams") });
       return;
     }
 
@@ -133,17 +133,17 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
     const contact = String(form.get("contact") ?? "").trim();
     const digitCount = contact.replace(/\D/g, "").length;
     if (name.length < 2 || controlCharacters.test(name)) {
-      setError({ field: "name", message: "Укажите имя, хотя бы два символа." });
+      setError({ field: "name", message: t("book.errName") });
       return;
     }
     const validPhone = phonePattern.test(contact) && digitCount >= 7 && digitCount <= 15;
     if (controlCharacters.test(contact) || (!emailPattern.test(contact) && !validPhone)) {
-      setError({ field: "contact", message: "Укажите номер телефона или электронную почту, например name@example.com." });
+      setError({ field: "contact", message: t("book.errContact") });
       return;
     }
 
     if (form.get("consent") !== "on") {
-      setError({ field: "consent", message: "Подтвердите согласие на обработку персональных данных." });
+      setError({ field: "consent", message: t("book.errConsent") });
       return;
     }
 
@@ -183,8 +183,8 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
         const availabilityChanged = response.status === 409 && result?.code === "availability_changed";
         setError({
           message: priceChanged
-            ? "Стоимость тура изменилась. Обновите расчёт и проверьте итоговую сумму."
-            : typeof result?.error === "string" ? result.error : "Не удалось отправить заявку. Попробуйте ещё раз.",
+            ? t("book.errPrice")
+            : typeof result?.error === "string" && locale === "ru" ? result.error : t("book.errFailed"),
           refreshPrice: priceChanged || availabilityChanged,
         });
         return;
@@ -193,8 +193,8 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
       setReceipt({ id: result.id, total: result.total, date: data.date });
     } catch {
       setError({ message: controller.signal.aborted
-        ? "Сервер не ответил вовремя. Попробуйте отправить ту же заявку ещё раз."
-        : "Не удалось соединиться с сервером. Попробуйте ещё раз." });
+        ? t("book.errTimeout")
+        : t("book.errOffline") });
     } finally {
       clearTimeout(timeout);
       inFlight.current = false;
@@ -203,32 +203,32 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
   }
 
   if (receipt) {
-    const message = `Здравствуйте! Моя заявка ${receipt.id}: ${tour.title}, выезд ${dateFormat.format(new Date(receipt.date))}, ${people} чел. Хочу уточнить детали.`;
+    const message = t("book.message", { id: receipt.id, tour: tour.title, date: dateFormat.format(new Date(receipt.date)), people });
     return (
       <div className="shell booking-shell">
         <div className="booking-success">
           <span className="booking-success-icon"><Check aria-hidden="true" size={28} /></span>
-          <h1 ref={successHeading} tabIndex={-1}>Заявка отправлена</h1>
-          <p>{demo ? "Заявка сохранена в демонстрационном режиме." : "Организатор свяжется с вами, чтобы подтвердить дату и наличие мест."}</p>
+          <h1 ref={successHeading} tabIndex={-1}>{t("book.done")}</h1>
+          <p>{demo ? t("book.doneDemo") : t("book.doneReal")}</p>
           <dl className="booking-receipt">
-            <div><dt>Тур</dt><dd>{tour.title}</dd></div>
-            <div><dt>Дата выезда</dt><dd>{dateFormat.format(new Date(receipt.date))}</dd></div>
-            <div><dt>Стоимость за группу</dt><dd>{formatMoney(receipt.total)}</dd></div>
-            <div><dt>Номер заявки</dt><dd>{receipt.id}</dd></div>
+            <div><dt>{t("book.rTour")}</dt><dd>{tour.title}</dd></div>
+            <div><dt>{t("book.rDate")}</dt><dd>{dateFormat.format(new Date(receipt.date))}</dd></div>
+            <div><dt>{t("book.rTotal")}</dt><dd>{formatMoney(receipt.total)}</dd></div>
+            <div><dt>{t("book.rId")}</dt><dd>{receipt.id}</dd></div>
           </dl>
-          <p>Сохраните номер заявки: по нему организатор быстро найдёт вашу поездку.</p>
+          <p>{t("book.saveId")}</p>
           {hasMessenger(messengers) && (
             <div className="booking-contact-actions">
-              <p>Чтобы ускорить подтверждение, напишите организатору. Сообщение с номером заявки уже подготовлено.</p>
+              <p>{t("book.faster")}</p>
               {messengers.whatsapp && (
-                <a className="button" href={whatsappUrl(messengers.whatsapp, message)} target="_blank" rel="noopener noreferrer">Написать в WhatsApp</a>
+                <a className="button" href={whatsappUrl(messengers.whatsapp, message)} target="_blank" rel="noopener noreferrer">{t("book.writeWhatsapp")}</a>
               )}
               {messengers.telegram && (
-                <a className="button" href={telegramUrl(messengers.telegram, message)} target="_blank" rel="noopener noreferrer">Написать в Telegram</a>
+                <a className="button" href={telegramUrl(messengers.telegram, message)} target="_blank" rel="noopener noreferrer">{t("book.writeTelegram")}</a>
               )}
             </div>
           )}
-          <Link className="button booking-submit" href="/#tours">К каталогу <ArrowRight aria-hidden="true" size={18} /></Link>
+          <Link className="button booking-submit" href="/#tours">{t("book.toCatalog")} <ArrowRight aria-hidden="true" size={18} /></Link>
         </div>
       </div>
     );
@@ -236,17 +236,17 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
 
   return (
     <div className="shell booking-shell">
-      <Link className="booking-back" href={tourHref}><ArrowLeft aria-hidden="true" size={18} /> К туру</Link>
-      <h1 className="booking-heading">Оформление тура</h1>
+      <Link className="booking-back" href={tourHref}><ArrowLeft aria-hidden="true" size={18} /> {t("book.back")}</Link>
+      <h1 className="booking-heading">{t("book.title")}</h1>
       <div className="booking-grid">
         <form id="booking-form" method="post" noValidate aria-busy={busy} onSubmit={submitBooking} className="booking-fields">
-          <noscript><p className="booking-error">Включите JavaScript, чтобы рассчитать стоимость и отправить заявку.</p></noscript>
+          <noscript><p className="booking-error">{t("book.noscript")}</p></noscript>
           <fieldset className="booking-card booking-section" aria-labelledby="booking-parameters" disabled={busy}>
-            <h2 id="booking-parameters" tabIndex={-1} className="booking-section-heading">Параметры поездки</h2>
+            <h2 id="booking-parameters" tabIndex={-1} className="booking-section-heading">{t("book.params")}</h2>
             {(parameterError || changedParameters) && <p className="booking-error" role="alert">{parameterError ?? changedParameters}</p>}
             {hasDates && (
               <fieldset className="booking-departures">
-                <legend>Ближайшие выезды</legend>
+                <legend>{t("book.nextDepartures")}</legend>
                 <div className="booking-departure-grid">
                   {departures.map((departure) => {
                     const calendarDate = new Date(departure);
@@ -267,16 +267,16 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
             )}
             <div className="booking-field-grid">
               <div className="booking-field">
-                <label htmlFor="booking-date">Дата выезда</label>
+                <label htmlFor="booking-date">{t("book.date")}</label>
                 <input id="booking-date" name="date" type="date" min={departures[0]} max={tour.endDate} value={date} required disabled={!hasDates}
                   aria-invalid={Boolean(dateError) || hasInvalidDate || undefined} aria-describedby="booking-date-note"
                   onChange={(event) => selectDate(event.target.value)} />
                 <small id="booking-date-note" className={dateError || hasInvalidDate ? "booking-field-error" : undefined} aria-live="polite">
-                  {!hasDates ? "Сейчас нет доступных дат выезда." : dateError ?? (hasInvalidDate ? `Выберите другую дату. ${dateNote}.` : dateNote)}
+                  {!hasDates ? t("tour.noDates") : dateError ?? (hasInvalidDate ? t("book.otherDate", { note: dateNote }) : dateNote)}
                 </small>
               </div>
               <label className="booking-field" htmlFor="booking-duration">
-                Длительность
+                {t("book.duration")}
                 <span className="booking-select-wrap">
                   <select id="booking-duration" name="optionId" value={option?.id ?? ""} onChange={(event) => {
                     const selection = tour.options.find((item) => item.id === event.target.value);
@@ -285,7 +285,7 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
                     if (selection.guidePerGroup === null) setWithGuide(false);
                     clearFieldError("parameters");
                   }}>
-                    {!option && <option value="" disabled>Выберите длительность</option>}
+                    {!option && <option value="" disabled>{t("book.chooseDuration")}</option>}
                     {tour.options.map((item) => <option key={item.id} value={item.id}>{durationLabel(item.days)}</option>)}
                   </select>
                   <ChevronDown aria-hidden="true" size={18} />
@@ -293,28 +293,28 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
               </label>
             </div>
             <div className="booking-group">
-              <span className="booking-field">Участники <small>До {tour.groupLimit} человек в группе</small></span>
+              <span className="booking-field">{t("book.guests")} <small>{t("book.guestsMax", { n: tour.groupLimit })}</small></span>
               <div className="booking-stepper">
-                <button type="button" aria-label="Убрать участника" disabled={people <= 1} onClick={() => {
+                <button type="button" aria-label={t("book.removeGuest")} disabled={people <= 1} onClick={() => {
                   setPeople((count) => Math.max(1, Math.min(tour.groupLimit, count - 1)));
                   clearFieldError("parameters");
                 }}><Minus aria-hidden="true" size={16} /></button>
-                <output aria-live="polite" aria-label="Число участников">{people}</output>
-                <button type="button" aria-label="Добавить участника" disabled={people >= tour.groupLimit} onClick={() => {
+                <output aria-live="polite" aria-label={t("book.guestCount")}>{people}</output>
+                <button type="button" aria-label={t("book.addGuest")} disabled={people >= tour.groupLimit} onClick={() => {
                   setPeople((count) => Math.min(tour.groupLimit, count + 1));
                   clearFieldError("parameters");
                 }}><Plus aria-hidden="true" size={16} /></button>
               </div>
             </div>
             <fieldset className="booking-guide">
-              <legend>Сопровождение</legend>
+              <legend>{t("book.support")}</legend>
               <div className="booking-guide-grid">
                 <label className="booking-guide-option">
                   <input type="radio" name="withGuide" value="false" checked={!withGuide} onChange={() => {
                     setWithGuide(false);
                     clearFieldError("parameters");
                   }} />
-                  <span>Без гида <small>Самостоятельная прогулка</small></span>
+                  <span>{t("book.noGuide")} <small>{t("book.noGuideNote")}</small></span>
                 </label>
                 {option && option.guidePerGroup !== null && (
                   <label className="booking-guide-option">
@@ -322,30 +322,30 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
                       setWithGuide(true);
                       clearFieldError("parameters");
                     }} />
-                    <span>С гидом <small>+ {formatMoney(option.guidePerGroup)} за группу</small></span>
+                    <span>{t("book.withGuide")} <small>{t("book.guideNote", { price: formatMoney(option.guidePerGroup) })}</small></span>
                   </label>
                 )}
               </div>
             </fieldset>
             {quote && (
               <p className="booking-compact-total" aria-live="polite">
-                Итого за группу <strong>{formatMoney(quote.total)}</strong>
+                {t("book.totalGroup")} <strong>{formatMoney(quote.total)}</strong>
               </p>
             )}
           </fieldset>
 
           <fieldset className="booking-card booking-section" aria-labelledby="booking-contact-heading" disabled={busy}>
-            <h2 id="booking-contact-heading" className="booking-section-heading">Контактные данные</h2>
+            <h2 id="booking-contact-heading" className="booking-section-heading">{t("book.contactHeading")}</h2>
             <div className="booking-field-grid">
               <div className="booking-field">
-                <label htmlFor="booking-name">Имя</label>
+                <label htmlFor="booking-name">{t("book.name")}</label>
                 <input id="booking-name" name="name" type="text" autoComplete="name" minLength={2} maxLength={100} required
                   aria-invalid={Boolean(nameError) || undefined} aria-describedby={nameError ? "booking-name-error" : undefined}
                   onChange={() => clearFieldError("name")} />
                 {nameError && <small id="booking-name-error" className="booking-field-error" aria-live="polite">{nameError}</small>}
               </div>
               <div className="booking-field">
-                <label htmlFor="booking-contact">Телефон или электронная почта</label>
+                <label htmlFor="booking-contact">{t("book.contact")}</label>
                 <input id="booking-contact" name="contact" type="text" placeholder="+996 555 123 456" maxLength={160} required
                   aria-invalid={Boolean(contactError) || undefined} aria-describedby={contactError ? "booking-contact-error" : "booking-contact-note"}
                   onChange={() => clearFieldError("contact")} />
@@ -353,50 +353,50 @@ export function BookingForm({ tour, demo, today, initialPeople, initialDate, tou
               </div>
             </div>
             <div className="review-trap" aria-hidden="true">
-              <label>Сайт<input name="website" tabIndex={-1} autoComplete="off" /></label>
+              <label>{t("review.website")}<input name="website" tabIndex={-1} autoComplete="off" /></label>
             </div>
             <div className="booking-field booking-consent">
               <label>
                 <input name="consent" type="checkbox" required onChange={() => clearFieldError("consent")}
                   aria-invalid={Boolean(consentError) || undefined} />{" "}
-                Я согласен(на) на обработку персональных данных и принимаю <Link href="/privacy" target="_blank">политику конфиденциальности</Link> и <Link href="/terms" target="_blank">условия бронирования</Link>.
+                {t("book.consent")}<Link href="/privacy" target="_blank">{t("book.consentPrivacy")}</Link>{t("book.consentAnd")}<Link href="/terms" target="_blank">{t("book.consentTerms")}</Link>.
               </label>
               {consentError && <small className="booking-field-error" aria-live="polite">{consentError}</small>}
             </div>
             <p id="booking-contact-note" className="booking-help">{demo
-              ? "Для проверки формы используйте тестовое имя и контакт."
-              : "Контакт нужен организатору, чтобы подтвердить дату и места."}</p>
+              ? t("book.demoHelp")
+              : t("book.contactHelp")}</p>
           </fieldset>
         </form>
 
-        <aside className="booking-card booking-summary" aria-label="Стоимость тура">
+        <aside className="booking-card booking-summary" aria-label={t("book.summaryAria")}>
           <Image className="booking-summary-image" src={tour.image} alt="" width={680} height={280} unoptimized={tour.image.startsWith("/media/")} sizes="(max-width: 800px) 94vw, 430px" />
           <div className="booking-summary-body">
             <h2>{tour.title}</h2>
             <p className="booking-summary-region"><MapPin size={16} aria-hidden="true" /> {tour.region}</p>
             <ul className="booking-summary-meta">
               {option && <li><Clock size={16} aria-hidden="true" /> {durationLabel(option.days)}</li>}
-              <li><Users size={16} aria-hidden="true" /> {people} чел.</li>
+              <li><Users size={16} aria-hidden="true" /> {t("unit.people", { n: people })}</li>
               {hasValidDate && <li><CalendarDays size={16} aria-hidden="true" /> {dateFormat.format(new Date(date))}</li>}
             </ul>
             {option && quote && (
               <dl className="booking-totals">
-                <div><dt>{formatMoney(option.pricePerPerson)} × {people} чел.</dt><dd>{formatMoney(quote.base)}</dd></div>
-                {withGuide && <div><dt>Гид на группу</dt><dd>{formatMoney(quote.guide)}</dd></div>}
-                <div className="booking-total" aria-live="polite"><dt>Итого за группу</dt><dd id="booking-total" ref={totalPrice} tabIndex={-1}>{formatMoney(quote.total)}</dd></div>
+                <div><dt>{formatMoney(option.pricePerPerson)} × {people}</dt><dd>{formatMoney(quote.base)}</dd></div>
+                {withGuide && <div><dt>{t("book.guideLine")}</dt><dd>{formatMoney(quote.guide)}</dd></div>}
+                <div className="booking-total" aria-live="polite"><dt>{t("book.totalGroup")}</dt><dd id="booking-total" ref={totalPrice} tabIndex={-1}>{formatMoney(quote.total)}</dd></div>
               </dl>
             )}
             {summaryError && (
               <div ref={submissionError} className="booking-error" tabIndex={-1}>
                 <p role="alert">{summaryError.message}</p>
                 {summaryError.refreshPrice && <button className="booking-refresh" type="button" onClick={refreshPrice} disabled={isRefreshing}>
-                  {isRefreshing ? "Обновляем расчёт…" : "Обновить расчёт"}
+                  {isRefreshing ? t("book.refreshing") : t("book.refresh")}
                 </button>}
               </div>
             )}
-            {reviewPrice && <p className="booking-review-price" role="status">Проверьте параметры и итоговую сумму перед отправкой заявки.</p>}
+            {reviewPrice && <p className="booking-review-price" role="status">{t("book.reviewPrice")}</p>}
             <button className="button booking-submit" type="submit" form="booking-form" disabled={!ready || busy || !hasDates || Boolean(summaryError?.refreshPrice)}>
-              {isSubmitting ? "Отправляем…" : "Отправить заявку"} <ArrowRight size={18} aria-hidden="true" />
+              {isSubmitting ? t("book.sending") : t("book.send")} <ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
         </aside>

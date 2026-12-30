@@ -41,6 +41,23 @@ function readTourFields(data: FormData, existingSlug: string | null) {
     minAge: data.get("minAge"),
     meetingPoint: data.get("meetingPoint"),
     cancellation: data.get("cancellation"),
+    en: {
+      title: data.get("en_title"),
+      region: data.get("en_region"),
+      category: data.get("en_category"),
+      summary: data.get("en_summary"),
+      description: data.get("en_description"),
+      departure: data.get("en_departure"),
+      meetingPoint: data.get("en_meetingPoint"),
+      cancellation: data.get("en_cancellation"),
+      includes: lines("en_includes"),
+      excludes: lines("en_excludes"),
+      bring: lines("en_bring"),
+      program: lines("en_program").map((line) => {
+        const [time = "", title = "", ...rest] = line.split("|").map((part) => part.trim());
+        return { time, title, description: rest.join(" | ") };
+      }),
+    },
     options: data.getAll("optionIds").map((id, index) => ({
       id, days: optionDays[index], pricePerPerson: optionPrices[index], guidePerGroup: optionGuides[index],
     })),

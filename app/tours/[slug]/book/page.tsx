@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BookingForm } from "../../../../components/booking-form";
 import { getPublishedTour, getSiteSettings } from "../../../../lib/catalog-store";
-import { canDepart, getToday } from "../../../../lib/tours";
+import { getLocale, getT } from "../../../../lib/locale";
+import { canDepart, getToday, localizeTour } from "../../../../lib/tours";
 import "../../../booking.css";
 
 type BookingPageProps = {
@@ -9,13 +11,16 @@ type BookingPageProps = {
   searchParams: Promise<{ date?: string | string[]; people?: string | string[]; region?: string | string[]; category?: string | string[] }>;
 };
 
-export const metadata = { title: "Оформление тура" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT()).t("book.title") };
+}
 
 export default async function BookingPage({ params, searchParams }: BookingPageProps) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
-  const tour = getPublishedTour(slug, { includeRouteTrack: false });
+  const stored = getPublishedTour(slug, { includeRouteTrack: false });
 
-  if (!tour) notFound();
+  if (!stored) notFound();
+  const tour = localizeTour(stored, await getLocale());
 
   const today = getToday();
   const requestedPeople = typeof query.people === "string" && /^\d{1,3}$/.test(query.people) ? Number(query.people) : 0;

@@ -3,6 +3,7 @@
 import { Heart } from "lucide-react";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
+import { useT } from "./locale-provider";
 
 const storageKey = "too-tury:favorites";
 const emptySnapshot = "[]";
@@ -58,7 +59,8 @@ export function useFavorites() {
 
 export function FavoriteButton({ slug, className = "", describedBy, onRemove }: { slug: string; className?: string; describedBy?: string; onRemove?: () => void }) {
   const selected = useFavorites().includes(slug);
-  const label = selected ? "Убрать из избранного" : "Добавить в избранное";
+  const t = useT();
+  const label = selected ? t("fav.remove") : t("fav.add");
 
   function toggleFavorite() {
     const favorites = readIds(getStoredFavorites());

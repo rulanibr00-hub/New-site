@@ -9,24 +9,12 @@ import type { FormEvent } from "react";
 import { canDepart, formatMoney, getUpcomingDepartures } from "../lib/tours";
 import type { Tour } from "../lib/tours";
 import { FavoriteButton, useFavorites } from "./favorites";
+import { useLocale, useT } from "./locale-provider";
+import { dayWord, intlTag, peopleLabel, translate, type Locale } from "../lib/i18n";
 
 type Filters = { region: string; date: string; people?: number };
 
 const initialFilters: Filters = { region: "", date: "" };
-const ratingFormat = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 1 });
-const categoryOrder = new Intl.Collator("ru-RU");
-const peoplePlural = new Intl.PluralRules("ru-RU");
-
-function dayLabel(days: number) {
-  if (days % 100 >= 11 && days % 100 <= 14) return "дней";
-  if (days % 10 === 1) return "день";
-  if (days % 10 >= 2 && days % 10 <= 4) return "дня";
-  return "дней";
-}
-
-function formatPeople(people: number) {
-  return `${people} ${peoplePlural.select(people) === "few" ? "человека" : "человек"}`;
-}
 
 function readFilters(params: Pick<URLSearchParams, "get">, regions: string[], today: string, groupSizes: number[]): Filters {
   const rawRegion = params.get("region") ?? "";
@@ -54,12 +42,15 @@ function TourCard({ tour, search, eager, demo, hasDepartures, onRemove }: {
   tour: Tour; search: string; eager: boolean; demo: boolean; hasDepartures: boolean; onRemove?: () => void;
 }) {
   const titleId = useId();
+  const t = useT();
+  const locale = useLocale();
+  const ratingFormat = new Intl.NumberFormat(intlTag(locale), { minimumFractionDigits: 1 });
   const durations = [...new Set(tour.options.map((option) => option.days))].sort((a, b) => a - b);
   const longest = durations[durations.length - 1];
   const consecutive = durations.length > 1 && durations.every((days, index) => days === durations[0] + index);
   const durationLabel = consecutive ? `${durations[0]}–${longest}` : durations.join(", ");
   const lowestPrice = Math.min(...tour.options.map((option) => option.pricePerPerson));
-  const ratingLabel = demo ? "Пример оценки" : "Оценка";
+  const ratingLabel = demo ? t("card.ratingExample") : t("card.rating");
 
   return (
     <article className="tour-card">
@@ -71,21 +62,21 @@ function TourCard({ tour, search, eager, demo, hasDepartures, onRemove }: {
           <div className="tour-card__meta">
             <span>{tour.region}</span>
             {tour.reviewCount > 0 && (
-              <span className="tour-card__rating" role="img" title={ratingLabel} aria-label={`${ratingLabel} ${ratingFormat.format(tour.rating)} из 5. Отзывов ${tour.reviewCount}`}>
+              <span className="tour-card__rating" role="img" title={ratingLabel} aria-label={t("card.ratingAria", { label: ratingLabel, rating: ratingFormat.format(tour.rating), count: tour.reviewCount })}>
                 <Star size={17} fill="currentColor" strokeWidth={1.5} aria-hidden="true" />
                 <span>{ratingFormat.format(tour.rating)} ({tour.reviewCount})</span>
               </span>
             )}
           </div>
           <h3 id={titleId}>{tour.title}</h3>
-          {!hasDepartures && <p className="tour-card__availability">Ближайших выездов пока нет</p>}
+          {!hasDepartures && <p className="tour-card__availability">{t("card.noDepartures")}</p>}
           <div className="tour-card__footer">
             <span className="tour-card__duration">
-              <Clock3 size={16} aria-hidden="true" />{durationLabel} {dayLabel(longest)}
+              <Clock3 size={16} aria-hidden="true" />{durationLabel} {dayWord(locale, longest)}
             </span>
             <span className="tour-card__price">
-              <strong>от {formatMoney(lowestPrice)}</strong>
-              <small>за человека</small>
+              <strong>{t("unit.from", { price: formatMoney(lowestPrice, locale) })}</strong>
+              <small>{t("unit.perPerson")}</small>
             </span>
           </div>
         </div>
@@ -112,6 +103,8 @@ function CatalogSearch({ initial, regions, today, groupSizes, category, onSearch
   initial: Filters; regions: string[]; today: string; groupSizes: number[]; category: string; onSearch: (filters: Filters) => void;
 }) {
   const [filters, setFilters] = useState(initial);
+  const t = useT();
+  const locale = useLocale();
 
   function findTours(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,14 +112,14 @@ function CatalogSearch({ initial, regions, today, groupSizes, category, onSearch
   }
 
   return (
-    <form className="catalog-search" aria-label="Поиск туров" action="/#tours" method="get" onSubmit={findTours}>
+    <form className="catalog-search" aria-label={t("search.aria")} action="/#tours" method="get" onSubmit={findTours}>
       <label className="catalog-search__field">
         <MapPin size={30} strokeWidth={1.85} aria-hidden="true" />
         <span className="catalog-search__text">
-          <span className="catalog-search__label">Куда</span>
+          <span className="catalog-search__label">{t("search.where")}</span>
           <span className="catalog-search__select">
             <select name="region" value={filters.region} onChange={(event) => setFilters({ ...filters, region: event.target.value })}>
-              <option value="">Все направления</option>
+              <option value="">{t("search.allRegions")}</option>
               {regions.map((region) => <option key={region} value={region}>{region}</option>)}
             </select>
             <ChevronDown size={14} aria-hidden="true" />
@@ -136,9 +129,9 @@ function CatalogSearch({ initial, regions, today, groupSizes, category, onSearch
       <label className="catalog-search__field">
         <CalendarDays size={30} strokeWidth={1.85} aria-hidden="true" />
         <span className="catalog-search__text">
-          <span className="catalog-search__label">Даты</span>
+          <span className="catalog-search__label">{t("search.dates")}</span>
           <span className="catalog-search__date">
-            {!filters.date && <span aria-hidden="true" className="catalog-search__placeholder">Любые даты</span>}
+            {!filters.date && <span aria-hidden="true" className="catalog-search__placeholder">{t("search.anyDates")}</span>}
             <input className={filters.date ? "" : "is-empty"} type="date" name="date" min={today} value={filters.date} onChange={(event) => setFilters({ ...filters, date: event.target.value })} />
           </span>
         </span>
@@ -146,19 +139,19 @@ function CatalogSearch({ initial, regions, today, groupSizes, category, onSearch
       <label className="catalog-search__field">
         <UsersRound size={31} strokeWidth={1.85} aria-hidden="true" />
         <span className="catalog-search__text">
-          <span className="catalog-search__label">Участники</span>
+          <span className="catalog-search__label">{t("search.guests")}</span>
           <span className="catalog-search__select">
             <select name="people" value={filters.people ?? ""} onChange={(event) => {
               setFilters({ ...filters, people: Number(event.target.value) || undefined });
             }}>
-              <option value="">Любое число</option>
-              {groupSizes.map((people) => <option key={people} value={people}>{formatPeople(people)}</option>)}
+              <option value="">{t("search.anyNumber")}</option>
+              {groupSizes.map((people) => <option key={people} value={people}>{peopleLabel(locale, people)}</option>)}
             </select>
             <ChevronDown size={14} aria-hidden="true" />
           </span>
         </span>
       </label>
-      <button className="button catalog-search__submit" type="submit"><Search size={24} aria-hidden="true" />Найти тур</button>
+      <button className="button catalog-search__submit" type="submit"><Search size={24} aria-hidden="true" />{t("search.submit")}</button>
       {category && <input type="hidden" name="category" value={category} />}
     </form>
   );
@@ -168,6 +161,9 @@ export function Catalog({ tours, today, headline, tagline, demo }: {
   tours: Tour[]; today: string; headline: string; tagline: string; demo: boolean;
 }) {
   const params = useSearchParams();
+  const t = useT();
+  const locale = useLocale();
+  const categoryOrder = new Intl.Collator(intlTag(locale));
   const heading = useRef<HTMLHeadingElement>(null);
   const regions = [...new Set(tours.map((tour) => tour.region))];
   const categories = [...new Set(tours.map((tour) => tour.category).filter(Boolean))].sort(categoryOrder.compare);
@@ -199,8 +195,8 @@ export function Catalog({ tours, today, headline, tagline, demo }: {
         <Image src="/tours/hero.webp" alt="" fill sizes="100vw" preload />
         <div className="catalog-hero__shade" />
         <div className="shell catalog-hero__content">
-          <h1 id="home-heading">{headline === "Откройте Кыргызстан" ? <>Откройте<br />Кыргызстан</> : headline}</h1>
-          <p>{tagline}</p>
+          <h1 id="home-heading">{headline === "Откройте Кыргызстан" ? (locale === "en" ? <>Discover<br />Kyrgyzstan</> : <>Откройте<br />Кыргызстан</>) : headline}</h1>
+          <p>{locale === "en" && tagline === translate("ru", "hero.tagline") ? t("hero.tagline") : tagline}</p>
         </div>
       </section>
 
@@ -211,29 +207,29 @@ export function Catalog({ tours, today, headline, tagline, demo }: {
 
       <section className="shell catalog-section" id="tours" aria-labelledby="catalog-title">
         <div className="catalog-section__header">
-          <h2 id="catalog-title" tabIndex={-1} ref={heading}>Каталог туров</h2>
+          <h2 id="catalog-title" tabIndex={-1} ref={heading}>{t("catalog.title")}</h2>
           {search && (
             <button className="catalog-section__reset" type="button" onClick={() => showResults(filterQuery(initialFilters, category))}>
-              Сбросить поиск
+              {t("catalog.reset")}
             </button>
           )}
         </div>
         {categories.length > 1 && (
-          <nav className="catalog-categories" aria-label="Категории туров">
+          <nav className="catalog-categories" aria-label={t("catalog.categories")}>
             {["", ...categories].map((name) => (
               <Link key={name} href={`/${filterQuery(applied, name)}#tours`} prefetch={false}
                 aria-current={category === name ? "true" : undefined}>
-                {name || "Все категории"}
+                {name || t("catalog.allCategories")}
               </Link>
             ))}
           </nav>
         )}
-        {(search || category) && <p className="catalog-section__result" role="status">Туров найдено — {displayed.length}</p>}
+        {(search || category) && <p className="catalog-section__result" role="status">{t("catalog.found", { n: displayed.length })}</p>}
         {displayed.length ? <Cards tours={displayed} today={today} demo={demo} search={filterQuery(applied, category)} /> : (
           <div className="catalog-empty">
             <Search size={32} aria-hidden="true" />
-            <h3>{tours.length ? "Туры не найдены" : "Туры скоро появятся"}</h3>
-            {tours.length > 0 && <p>Попробуйте другую категорию или измените параметры поиска.</p>}
+            <h3>{tours.length ? t("catalog.none") : t("catalog.soon")}</h3>
+            {tours.length > 0 && <p>{t("catalog.tryOther")}</p>}
           </div>
         )}
       </section>
@@ -243,20 +239,21 @@ export function Catalog({ tours, today, headline, tagline, demo }: {
 
 export function FavoritesCatalog({ tours, today, demo }: { tours: Tour[]; today: string; demo: boolean }) {
   const favorites = useFavorites();
+  const t = useT();
   const heading = useRef<HTMLHeadingElement>(null);
   const selected = tours.filter((tour) => favorites.includes(tour.slug));
 
   return (
     <section className="shell catalog-section catalog-section--favorites" aria-labelledby="favorites-title">
       <div className="catalog-section__header">
-        <h1 id="favorites-title" ref={heading} tabIndex={-1}>Избранные туры</h1>
+        <h1 id="favorites-title" ref={heading} tabIndex={-1}>{t("fav.title")}</h1>
       </div>
       {selected.length ? <Cards tours={selected} today={today} demo={demo} onRemove={() => heading.current?.focus()} /> : (
         <div className="catalog-empty">
           <Heart size={34} aria-hidden="true" />
-          <h2>У вас пока нет избранных туров</h2>
-          <p>Нажмите на сердечко рядом с понравившимся туром, чтобы сохранить его здесь.</p>
-          <Link href="/#tours" className="button">Посмотреть туры<ArrowRight size={18} aria-hidden="true" /></Link>
+          <h2>{t("fav.empty")}</h2>
+          <p>{t("fav.hint")}</p>
+          <Link href="/#tours" className="button">{t("fav.browse")}<ArrowRight size={18} aria-hidden="true" /></Link>
         </div>
       )}
     </section>

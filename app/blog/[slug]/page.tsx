@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageText } from "@/components/page-text";
 import { getPublishedPost } from "@/lib/blog-store";
+import { getT } from "@/lib/locale";
 
 export const dynamic = "force-dynamic";
 
@@ -23,17 +24,18 @@ export default async function BlogPost({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const post = getPublishedPost(slug);
   if (!post) return notFound();
+  const { t } = await getT();
 
   return (
     <main className="shell info-page">
       <article>
-        <p><Link href="/blog">← Все статьи</Link></p>
+        <p><Link href="/blog">{t("blog.all")}</Link></p>
         <h1>{post.title}</h1>
         {post.published_at && <time dateTime={post.published_at}>{dateFormat.format(new Date(post.published_at))}</time>}
         <PageText body={post.body} />
-        <h2>Хотите поехать?</h2>
-        <p>Выберите тур в каталоге или напишите организатору.</p>
-        <Link className="button" href="/#tours">Смотреть туры</Link>
+        <h2>{t("blog.want")}</h2>
+        <p>{t("blog.wantText")}</p>
+        <Link className="button" href="/#tours">{t("blog.see")}</Link>
       </article>
     </main>
   );

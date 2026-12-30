@@ -6,7 +6,8 @@ import { getPublishedTour, getSiteSettings } from '../../../lib/catalog-store';
 import { listApprovedReviews } from '../../../lib/review-store';
 import { publicSiteUrl } from '../../../lib/site';
 import { jsonLd, tourData } from '../../../lib/structured-data';
-import { canDepart, getPublicTourRoute, getToday, getUpcomingDepartures } from '../../../lib/tours';
+import { getLocale } from '../../../lib/locale';
+import { canDepart, getPublicTourRoute, getToday, getUpcomingDepartures, localizeTour } from '../../../lib/tours';
 import '../../detail.css';
 
 type PageProps = {
@@ -22,9 +23,11 @@ type PageProps = {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   await connection();
   const { slug } = await params;
-  const tour = getPublishedTour(slug, { includeRouteTrack: false });
+  const stored = getPublishedTour(slug, { includeRouteTrack: false });
 
-  if (!tour) return {};
+  if (!stored) return {};
+  const locale = await getLocale();
+  const tour = localizeTour(stored, locale);
   const site = publicSiteUrl(getSiteSettings().demo);
   return {
     title: tour.title,
@@ -34,7 +37,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       type: 'website',
       title: tour.title,
       description: tour.summary,
-      locale: 'ru_RU',
+      locale: locale === 'en' ? 'en_GB' : 'ru_RU',
       ...(site && { url: `/tours/${tour.slug}`, images: [{ url: tour.image }] }),
     },
     twitter: { card: 'summary_large_image', title: tour.title, description: tour.summary },
@@ -43,9 +46,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function TourPage({ params, searchParams }: PageProps) {
   const [{ slug }, { region, category, date, people }] = await Promise.all([params, searchParams]);
-  const tour = getPublishedTour(slug);
+  const stored = getPublishedTour(slug);
 
-  if (!tour) notFound();
+  if (!stored) notFound();
+  const locale = await getLocale();
+  const tour = localizeTour(stored, locale);
 
   const today = getToday();
   const filters = new URLSearchParams();

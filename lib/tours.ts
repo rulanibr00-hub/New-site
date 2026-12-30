@@ -1,3 +1,5 @@
+import type { Locale } from "./i18n";
+
 export type TourOption = {
   id: string;
   days: number;
@@ -23,6 +25,13 @@ export const tourRouteLatitudeLimit = 85.05112878;
 
 export const tourDifficulties = { easy: "Лёгкий", moderate: "Средний", hard: "Сложный" } as const;
 export type TourDifficulty = keyof typeof tourDifficulties;
+
+export type TourTranslation = {
+  title: string; region: string; category: string; summary: string; description: string; departure: string;
+  meetingPoint: string; cancellation: string;
+  includes: string[]; excludes: string[]; bring: string[];
+  program: { time: string; title: string; description: string }[];
+};
 
 export type Tour = {
   slug: string;
@@ -51,6 +60,7 @@ export type Tour = {
   program: { time: string; title: string; description: string }[];
   routePoints?: TourRoutePoint[];
   routeTrack?: TourRouteTrack;
+  en?: Partial<TourTranslation>;
 };
 
 const alaArchaExampleRoute: LocatedTourRoutePoint[] = [
@@ -212,6 +222,47 @@ export const tours: Tour[] = [
   },
 ];
 
+// English texts of the bundled demo tours; used only while a tour still has its original Russian title.
+const demoEnglish: Record<string, Partial<TourTranslation>> = {
+  "ala-archa": {
+    title: "Hike in Ala-Archa", region: "Chuy region", category: "Hiking tours", departure: "Bishkek",
+    summary: "A mountain river, spruce forest and a viewpoint over the Tian Shan.",
+    description: "We leave Bishkek in the morning for the Ala-Archa gorge. We walk along the mountain river through spruce forest to a viewpoint with a view of the Tian Shan peaks, where we stop to rest and take photos.",
+    includes: ["Transfer from and to Bishkek", "National park entrance"],
+    program: [
+      { time: "09:00", title: "Departure from Bishkek", description: "We meet in Bishkek and drive to the start of the route in the national park." },
+      { time: "10:00", title: "Walk in the park", description: "We follow the trail along the river through spruce forest. At the viewpoint we stop to rest and take photos." },
+      { time: "16:00", title: "Return", description: "We walk down to the meeting place with the driver and head back to Bishkek." },
+    ],
+  },
+  "issyk-kul": {
+    title: "A weekend at Issyk-Kul", region: "Issyk-Kul", category: "Lakes and canyons", departure: "Bishkek",
+    summary: "The southern shore, the red rocks of Skazka Canyon and a night in a guesthouse.",
+    description: "We head to the southern shore of Issyk-Kul, where the red rocks of Skazka Canyon come right down to the lake. We stroll along dirt paths between the cliffs and spend the evening by the water. The three-day program adds one more day on the shore.",
+    includes: ["Transfers along the route", "Guesthouse stay for the chosen program", "Skazka Canyon entrance"],
+    program: [
+      { time: "Day 1", title: "Southern shore and Skazka Canyon", description: "We leave Bishkek, walk through the canyon and check in at a guesthouse by the lake." },
+      { time: "Day 2", title: "A walk along the lake", description: "The morning is for the shore. On the two-day tour we return to Bishkek after the walk." },
+      { time: "Day 3", title: "A day by the water and the return", description: "On the three-day tour we spend one more morning on the shore and return to Bishkek after lunch." },
+    ],
+  },
+  "son-kul": {
+    title: "Song-Kul and a night in a yurt", region: "Naryn region", category: "Yurt camps", departure: "Bishkek",
+    summary: "A high-mountain lake, walks across pastures and a night in a yurt camp.",
+    description: "We cross mountain passes to Song-Kul and stay in a yurt camp. From there you can walk to the lake, stroll across the pastures and watch the sunset by the water. The four-day program adds an extra day at the lake.",
+    includes: ["Transfers along the route", "Accommodation for the chosen program", "Breakfasts at the yurt camp"],
+    program: [
+      { time: "Day 1", title: "The road to Song-Kul", description: "We leave Bishkek, stop at a pass and check in at the yurt camp." },
+      { time: "Day 2", title: "The lake and the pastures", description: "We walk along the shore and watch the water change color at sunset." },
+      { time: "Day 3", title: "Morning at the lake", description: "Breakfast at the camp. On the three-day tour we drive to Bishkek after breakfast." },
+      { time: "Day 4", title: "Return to Bishkek", description: "On the four-day program we head to the city after an extra day at the lake." },
+    ],
+  },
+};
+const demoRussianTitles: Record<string, string> = {
+  "ala-archa": "Поход в Ала-Арчу", "issyk-kul": "Выходные на Иссык-Куле", "son-kul": "Сон-Куль и ночь в юрте",
+};
+
 const somAmount = new Intl.NumberFormat("ru-RU");
 const bishkekDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Bishkek",
@@ -220,8 +271,41 @@ const bishkekDate = new Intl.DateTimeFormat("sv-SE", {
   day: "2-digit",
 });
 
-export function formatMoney(amount: number) {
-  return `${somAmount.format(amount)} сом`;
+const somAmountEn = new Intl.NumberFormat("en-GB");
+
+export function formatMoney(amount: number, locale: Locale = "ru") {
+  return locale === "en" ? `${somAmountEn.format(amount)} som` : `${somAmount.format(amount)} сом`;
+}
+
+// Returns the tour without translations; in English the filled English fields replace the Russian ones.
+export function localizeTour(tour: Tour, locale: Locale): Tour {
+  const { en: saved, ...base } = tour;
+  const en = saved ?? (demoRussianTitles[tour.slug] === tour.title ? demoEnglish[tour.slug] : undefined);
+  if (locale !== "en" || !en) return base;
+  const pick = (value: string | undefined, fallback: string) => (value?.trim() ? value : fallback);
+  const list = (value: string[] | undefined, fallback: string[] | undefined) => (value?.length ? value : fallback);
+  return {
+    ...base,
+    title: pick(en.title, base.title),
+    region: pick(en.region, base.region),
+    category: pick(en.category, base.category),
+    summary: pick(en.summary, base.summary),
+    description: pick(en.description, base.description),
+    departure: pick(en.departure, base.departure),
+    meetingPoint: pick(en.meetingPoint, base.meetingPoint ?? "") || undefined,
+    cancellation: pick(en.cancellation, base.cancellation ?? "") || undefined,
+    includes: list(en.includes, base.includes) ?? [],
+    excludes: list(en.excludes, base.excludes),
+    bring: list(en.bring, base.bring),
+    program: base.program.map((step, index) => {
+      const translated = en.program?.[index];
+      return translated ? {
+        time: pick(translated.time, step.time),
+        title: pick(translated.title, step.title),
+        description: pick(translated.description, step.description),
+      } : step;
+    }),
+  };
 }
 
 export function getToday() {

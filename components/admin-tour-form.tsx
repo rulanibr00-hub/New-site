@@ -93,6 +93,20 @@ export function AdminTourForm({ record, action }: Props) {
     excludes: initial?.excludes?.join("\n") ?? "",
     cancellation: initial?.cancellation ?? "",
   });
+  const [en, setEn] = useState({
+    title: initial?.en?.title ?? "",
+    region: initial?.en?.region ?? "",
+    category: initial?.en?.category ?? "",
+    departure: initial?.en?.departure ?? "",
+    summary: initial?.en?.summary ?? "",
+    description: initial?.en?.description ?? "",
+    includes: initial?.en?.includes?.join("\n") ?? "",
+    excludes: initial?.en?.excludes?.join("\n") ?? "",
+    bring: initial?.en?.bring?.join("\n") ?? "",
+    meetingPoint: initial?.en?.meetingPoint ?? "",
+    cancellation: initial?.en?.cancellation ?? "",
+    program: initial?.en?.program?.map((step) => [step.time, step.title, step.description].join(" | ")).join("\n") ?? "",
+  });
   const [photos, setPhotos] = useState({ image: initial?.image ?? "", gallery: initial?.gallery ?? [] });
   const [uploading, setUploading] = useState(false);
   const [importingTrack, setImportingTrack] = useState(false);
@@ -330,6 +344,51 @@ export function AdminTourForm({ record, action }: Props) {
             <label className="admin-field admin-tour-wide">
               <span>Условия отмены</span>
               <textarea name="cancellation" rows={3} maxLength={1500} value={conditions.cancellation} onChange={(event) => setConditions({ ...conditions, cancellation: event.target.value })} />
+            </label>
+          </div>
+        </section>
+
+        <section className="admin-panel admin-tour-section" aria-labelledby={`${formId}-english`}>
+          <h2 id={`${formId}-english`}>English version</h2>
+          <p className="admin-tour-note">Необязательно. Если посетитель выберет English, он увидит эти тексты. Пустые поля показываются на русском.</p>
+          <div className="admin-grid">
+            {([
+              ["title", "Название тура", 120], ["region", "Регион", 100], ["category", "Категория", 100], ["departure", "Место выезда", 100],
+            ] as const).map(([name, label, max]) => (
+              <label className="admin-field" key={name}>
+                <span>{label} (English)</span>
+                <input name={`en_${name}`} maxLength={max} value={en[name]} onChange={(event) => setEn({ ...en, [name]: event.target.value })} />
+              </label>
+            ))}
+            <label className="admin-field admin-tour-wide">
+              <span>Краткое описание (English)</span>
+              <input name="en_summary" maxLength={240} value={en.summary} onChange={(event) => setEn({ ...en, summary: event.target.value })} />
+            </label>
+            <label className="admin-field admin-tour-wide">
+              <span>Описание (English)</span>
+              <textarea name="en_description" rows={5} maxLength={4000} value={en.description} onChange={(event) => setEn({ ...en, description: event.target.value })} />
+            </label>
+            <label className="admin-field admin-tour-wide">
+              <span>Программа (English)</span>
+              <textarea name="en_program" rows={6} maxLength={12000} value={en.program} onChange={(event) => setEn({ ...en, program: event.target.value })} />
+              <small>Один этап в строке в том же порядке, что выше: время | название | описание. Например: Day 1 | Lake shore | We drive to the lake.</small>
+            </label>
+            {([
+              ["includes", "Что включено"], ["excludes", "Что не входит в стоимость"], ["bring", "Что взять с собой"],
+            ] as const).map(([name, label]) => (
+              <label className="admin-field" key={name}>
+                <span>{label} (English)</span>
+                <textarea name={`en_${name}`} rows={4} maxLength={4850} value={en[name]} onChange={(event) => setEn({ ...en, [name]: event.target.value })} />
+                <small>По одному пункту в строке.</small>
+              </label>
+            ))}
+            <label className="admin-field admin-tour-wide">
+              <span>Место встречи (English)</span>
+              <input name="en_meetingPoint" maxLength={200} value={en.meetingPoint} onChange={(event) => setEn({ ...en, meetingPoint: event.target.value })} />
+            </label>
+            <label className="admin-field admin-tour-wide">
+              <span>Условия отмены (English)</span>
+              <textarea name="en_cancellation" rows={3} maxLength={1500} value={en.cancellation} onChange={(event) => setEn({ ...en, cancellation: event.target.value })} />
             </label>
           </div>
         </section>

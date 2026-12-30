@@ -2,16 +2,18 @@ import "server-only";
 import { getPublishedTour, getSiteSettings, orgRoles } from "./catalog-store";
 import { formatDepartureDate, type getBooking } from "./admin-booking-store";
 import { formatMoney, getToday } from "./tours";
-import { fillPlaceholders, type PageSlug } from "./page-content";
+import { fillPlaceholders, localizedSlug, type PageSlug } from "./page-content";
+import type { Locale } from "./i18n";
+import { translate } from "./i18n";
 import { getPageText } from "./page-store";
 
-export function renderPageBody(slug: PageSlug) {
+export function renderPageBody(slug: PageSlug, locale: Locale = "ru") {
   const settings = getSiteSettings();
-  const page = getPageText(slug);
+  const page = getPageText(localizedSlug(slug, locale));
   const values = {
     name: settings.name,
     legalName: settings.legalName,
-    orgRole: settings.orgRole ? orgRoles[settings.orgRole] : "",
+    orgRole: settings.orgRole ? (locale === "en" ? translate("en", settings.orgRole === "operator" ? "org.operator" : "org.agent") : orgRoles[settings.orgRole]) : "",
     taxId: settings.taxId,
     registration: settings.registration,
     address: settings.address,
@@ -20,8 +22,14 @@ export function renderPageBody(slug: PageSlug) {
     email: settings.email,
     phone: settings.phone,
   };
-  return { title: page.title, body: fillPlaceholders(page.body, values) };
+  const title = locale === "en" ? englishTitles[slug] ?? page.title : page.title;
+  return { title, body: fillPlaceholders(page.body, values) };
 }
+
+const englishTitles: Partial<Record<PageSlug, string>> = {
+  privacy: "Privacy policy", terms: "Booking terms", faq: "FAQ",
+  homeSteps: "How it works", homeWhy: "Why choose us", homeHelp: "Can't find a tour",
+};
 
 type BookingForText = NonNullable<ReturnType<typeof getBooking>>;
 

@@ -247,6 +247,37 @@ function readOption(value: unknown): TourOption {
   };
 }
 
+function readTranslation(value: unknown): Tour["en"] {
+  if (value == null) return undefined;
+  const entry = asRecord(value, "Английская версия");
+  const line = (field: unknown, label: string, limit: number) => text(field, label, limit);
+  const list = (field: unknown, label: string) => [...new Set(items(field, label, 24).map((item) => text(item, label, 200)).filter(Boolean))];
+  const program = items(entry.program, "Программа (English)", 30).map((item) => {
+    const step = asRecord(item, "Этап программы (English)");
+    return {
+      time: text(step.time, "Время этапа (English)", 60),
+      title: text(step.title, "Название этапа (English)", 120),
+      description: text(step.description, "Описание этапа (English)", 600, { multiline: true }),
+    };
+  });
+  const result = {
+    title: line(entry.title, "Название тура (English)", 120),
+    region: line(entry.region, "Регион (English)", 100),
+    category: line(entry.category, "Категория (English)", 100),
+    summary: line(entry.summary, "Краткое описание (English)", 240),
+    description: text(entry.description, "Описание (English)", 4000, { multiline: true }),
+    departure: line(entry.departure, "Место выезда (English)", 100),
+    meetingPoint: line(entry.meetingPoint, "Место встречи (English)", 200),
+    cancellation: text(entry.cancellation, "Условия отмены (English)", 1500, { multiline: true }),
+    includes: list(entry.includes, "Что включено (English)"),
+    excludes: list(entry.excludes, "Что не входит в стоимость (English)"),
+    bring: list(entry.bring, "Что взять с собой (English)"),
+    program,
+  };
+  const filled = Object.values(result).some((field) => (Array.isArray(field) ? field.length > 0 : Boolean(field)));
+  return filled ? result : undefined;
+}
+
 function readProgram(value: unknown, publish: boolean): Tour["program"] {
   const entries = items(value, "Программа тура", 30).map((item) => {
     const entry = asRecord(item, "Этап программы");
@@ -363,6 +394,7 @@ function readTour(input: Record<string, unknown>, slug: string, publish: boolean
     program: readProgram(input.program, publish),
     routePoints: readRoutePoints(input.routePoints, publish, previous?.routePoints),
     routeTrack: readRouteTrack(input.routeTrack, previous?.routeTrack),
+    en: readTranslation(input.en),
     startDate,
     endDate,
   };

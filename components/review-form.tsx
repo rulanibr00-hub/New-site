@@ -2,16 +2,19 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { reviewLimits } from "../lib/review-types";
+import { useLocale, useT } from "./locale-provider";
 
 const ratingOptions = [
-  [5, "5 — отлично"],
-  [4, "4 — хорошо"],
-  [3, "3 — нормально"],
-  [2, "2 — плохо"],
-  [1, "1 — очень плохо"],
+  [5, "review.excellent"],
+  [4, "review.good"],
+  [3, "review.okay"],
+  [2, "review.bad"],
+  [1, "review.terrible"],
 ] as const;
 
 export function ReviewForm({ tourSlug }: { tourSlug: string }) {
+  const t = useT();
+  const locale = useLocale();
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,14 +51,14 @@ export function ReviewForm({ tourSlug }: { tourSlug: string }) {
       const result = await response.json().catch(() => null);
 
       if (!response.ok) {
-        setError(typeof result?.error === "string" ? result.error : "Не удалось отправить отзыв. Попробуйте ещё раз.");
+        setError(typeof result?.error === "string" && locale === "ru" ? result.error : t("review.failed"));
         return;
       }
       setSent(true);
     } catch {
       setError(controller.signal.aborted
-        ? "Сервер не ответил вовремя. Попробуйте ещё раз."
-        : "Не удалось соединиться с сервером. Попробуйте ещё раз.");
+        ? t("review.timeout")
+        : t("review.offline"));
     } finally {
       clearTimeout(timeout);
       setBusy(false);
@@ -65,42 +68,42 @@ export function ReviewForm({ tourSlug }: { tourSlug: string }) {
   if (sent) {
     return (
       <p className="review-success" role="status" tabIndex={-1} ref={message}>
-        Спасибо за отзыв! Он появится на странице тура после проверки организатором.
+        {t("review.thanks")}
       </p>
     );
   }
 
   return (
     <form className="review-form" onSubmit={submit} aria-busy={busy}>
-      <h3>Оставить отзыв</h3>
+      <h3>{t("review.heading")}</h3>
       <fieldset disabled={busy}>
         <label className="review-field">
-          <span>Ваше имя</span>
+          <span>{t("review.name")}</span>
           <input name="author" required minLength={reviewLimits.authorMin} maxLength={reviewLimits.authorMax} autoComplete="given-name" />
         </label>
         <label className="review-field">
-          <span>Оценка</span>
+          <span>{t("review.rating")}</span>
           <select name="rating" required defaultValue="">
-            <option value="" disabled>Выберите оценку</option>
-            {ratingOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <option value="" disabled>{t("review.choose")}</option>
+            {ratingOptions.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
           </select>
         </label>
         <label className="review-field">
-          <span>Отзыв</span>
+          <span>{t("review.text")}</span>
           <textarea name="body" required rows={5} minLength={reviewLimits.bodyMin} maxLength={reviewLimits.bodyMax} />
         </label>
         <label className="review-field">
-          <span>Номер заявки (необязательно)</span>
+          <span>{t("review.bookingId")}</span>
           <input name="bookingId" maxLength={20} placeholder="TT-XXXXXXXXXXXX" autoComplete="off" />
-          <small>Если поездка подтверждена, рядом с отзывом появится отметка «Участник поездки».</small>
+          <small>{t("review.bookingHint")}</small>
         </label>
         <div className="review-trap" aria-hidden="true">
-          <label>Сайт<input name="website" tabIndex={-1} autoComplete="off" /></label>
+          <label>{t("review.website")}<input name="website" tabIndex={-1} autoComplete="off" /></label>
         </div>
       </fieldset>
-      <p className="review-note">Отправляя отзыв, вы соглашаетесь на публикацию имени и текста после проверки. Подробнее в <a href="/privacy" target="_blank">политике конфиденциальности</a>.</p>
+      <p className="review-note">{t("review.noteBefore")}<a href="/privacy" target="_blank">{t("review.privacyLink")}</a>.</p>
       {error && <p className="review-error" role="alert" tabIndex={-1} ref={message}>{error}</p>}
-      <button className="button" type="submit" disabled={busy}>{busy ? "Отправляем…" : "Отправить отзыв"}</button>
+      <button className="button" type="submit" disabled={busy}>{busy ? t("review.sending") : t("review.send")}</button>
     </form>
   );
 }

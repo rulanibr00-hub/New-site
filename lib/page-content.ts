@@ -9,6 +9,12 @@ export const editablePages = {
   homeSteps: { title: "Главная: как это работает", path: "/" },
   homeWhy: { title: "Главная: почему мы", path: "/" },
   homeHelp: { title: "Главная: не нашли тур", path: "/" },
+  privacyEn: { title: "Privacy policy (English)", path: "/privacy" },
+  termsEn: { title: "Booking terms (English)", path: "/terms" },
+  faqEn: { title: "FAQ (English)", path: "/faq" },
+  homeStepsEn: { title: "Home: how it works (English)", path: "/" },
+  homeWhyEn: { title: "Home: why us (English)", path: "/" },
+  homeHelpEn: { title: "Home: can't find a tour (English)", path: "/" },
   confirmation: { title: "Сообщение клиенту: подтверждение заявки", path: "/admin/bookings" },
   contract: { title: "Договор для печати (образец)", path: "/admin/bookings" },
 } as const;
@@ -22,6 +28,12 @@ export const bookingPlaceholderKeys = [
 ] as const;
 
 export type PageSlug = keyof typeof editablePages;
+
+// The slug that holds the English text of a page; English visitors see it instead of the Russian one.
+export function localizedSlug(slug: PageSlug, locale: "ru" | "en"): PageSlug {
+  const english = `${slug}En`;
+  return locale === "en" && Object.hasOwn(editablePages, english) ? (english as PageSlug) : slug;
+}
 
 export function isPageSlug(value: unknown): value is PageSlug {
   return typeof value === "string" && Object.hasOwn(editablePages, value);
@@ -188,6 +200,100 @@ export const defaultPages: Record<PageSlug, string> = {
 
   homeHelp: `# Не нашли подходящий тур?
 Напишите нам: подскажем маршрут под вашу группу, даты и бюджет.`,
+
+  privacyEn: `This page explains what data the “{{name}}” website receives from you and what happens to it.
+
+## Who processes the data
+Organization: {{legalName}}
+Tax ID: {{taxId}}
+Address: {{address}}
+Email: {{email}}
+Phone: {{phone}}
+
+## What data we receive
+- Tour request: name, phone or email, the chosen tour, date, number of guests and trip option.
+- Review: name, rating, review text and, if you give it, your booking number.
+- Favorite tours are stored only in your browser. They are not sent to our server.
+
+The site counts visits without cookies and without storing IP addresses: only the page, the date and the source of the visit (for example, the name of a site or messenger) are remembered, to understand where guests come from. If your browser has Do Not Track enabled, visits are not counted. There are no advertising trackers. Cookies are used only by the organizer to sign in to the control panel; visitors are not given any.
+
+## Why we need the data
+- The contact from your request lets the organizer confirm the date and availability and get in touch about your trip.
+- After the organizer checks it, a review is published on the tour page. The name, rating, text and date are published. The booking number is not shown.
+
+## Who receives the data
+The organizer of the tour sees your request. To learn about new requests quickly, the organizer may receive a Telegram notification that contains the request details. Telegram servers are located outside Kyrgyzstan. We do not sell data and do not pass it to advertising services.
+
+## How long we keep the data
+Request data is kept as long as it is needed to organize the trip and to contact you. Reviews stay on the site until the organizer removes them.
+
+## Your rights
+You can ask to see, correct or delete your data, including a request or a review, and withdraw your consent to processing. To do so, write to the organizer and give your booking number or the name used in the review.`,
+
+  termsEn: `## Request and confirmation
+A request on the site is not a final booking. The organizer checks the date and availability and contacts you using the details you left. The trip is agreed once the organizer confirms it.
+
+## Who provides the services
+Organization: {{legalName}}
+Status: {{orgRole}}
+Register or license number: {{licenseNumber}}
+Tax ID: {{taxId}}
+Registration: {{registration}}
+
+## Price
+The total is calculated on the site: the price per person multiplied by the number of guests, plus the guide fee if you choose a guide. What the price includes and what it does not is shown on the tour page. If the price changes before you send your request, the site shows the new calculation.
+
+## Payment
+Payment is not taken on the site. You agree the payment method and procedure with the organizer when the trip is confirmed.
+
+## Insurance
+{{insurance}}
+
+## Changes and cancellation
+To change or cancel a request, contact the organizer and give the booking number. Cancellation and refund terms for a trip are shown on the tour page under “Good to know”, if the organizer has added them. If they are not there, clarify the terms before paying.
+
+## Participant responsibility
+Before the trip, check the age, difficulty and equipment requirements on the tour page. Tell the organizer about any health limitations that may affect the route.`,
+
+  faqEn: `## How do I book a tour?
+Choose a tour in the catalog and press “Book this tour”. Pick the departure date, the trip option and the number of guests, then leave your name and a phone number or email. The price for your group is shown before you send the request.
+
+## Is a request already a booking?
+No. The organizer checks the date and availability and contacts you using the details you left. The trip is agreed once the organizer replies.
+
+## How is the price calculated?
+The price per person is multiplied by the number of guests. If you choose a guide, a guide fee for the whole group is added. The total is shown in the summary next to the form.
+
+## Can I travel with a guide?
+If the chosen option has a guide, a checkbox with its price appears when booking. If there is no such option, this version of the tour runs without a guide.
+
+## Why does a tour have no available dates?
+Departures follow a schedule set by the organizer. When there are no upcoming dates, the tour cannot be booked. Write to the organizer: they may suggest another tour or open new dates.
+
+## How do I change or cancel a request?
+Contact the organizer and give the booking number shown after you send the request. Cancellation terms for a tour are on its page under “Good to know”, if the organizer has added them.
+
+## How do I save tours I like?
+Tap the heart on a tour card. All marked tours are collected on the Favorites page.`,
+
+  homeStepsEn: `# How it works
+## 1. Choose a tour
+Compare routes in the catalog: each has a program, a duration and a list of what is included in the price.
+## 2. Send a request
+Enter the date, the number of guests and your contact. The price for your group is shown before you send it.
+## 3. Get confirmation
+The organizer checks availability and contacts you to agree the trip details.`,
+
+  homeWhyEn: `# Why choose us
+## The price is clear upfront
+The price for your group is calculated on the site before you send a request, with no hidden extras.
+## A clear program
+Every tour has a day-by-day route, a list of included services and what to bring.
+## A reply from the organizer
+The organizer checks each request personally and contacts you by messenger or phone.`,
+
+  homeHelpEn: `# Can't find the right tour?
+Write to us: we will suggest a route for your group, dates and budget.`,
 
   confirmation: `Здравствуйте, {{clientName}}!
 
