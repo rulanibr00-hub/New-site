@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { updatePageText, type PageState } from "@/app/admin/(protected)/pages/actions";
-import { pageBodyLimit, placeholderKeys } from "@/lib/page-content";
+import { bookingPlaceholderKeys, pageBodyLimit, placeholderKeys } from "@/lib/page-content";
 
 export function AdminPageForm({ slug, body, revision, custom }: { slug: string; body: string; revision: number; custom: boolean }) {
   const initial: PageState = { revision, custom, body };
@@ -27,6 +27,7 @@ export function AdminPageForm({ slug, body, revision, custom }: { slug: string; 
         </p>
         <p className="admin-muted">
           Данные организации можно вставлять так: {placeholderKeys.map((key) => `{{${key}}}`).join(", ")}.
+          {(slug === "confirmation" || slug === "contract") && ` Данные заявки и тура: ${bookingPlaceholderKeys.map((key) => `{{${key}}}`).join(", ")}.`}
           Если значение не заполнено в настройках, строка с ним на сайте не показывается.
         </p>
       </fieldset>

@@ -9,7 +9,17 @@ export const editablePages = {
   homeSteps: { title: "Главная: как это работает", path: "/" },
   homeWhy: { title: "Главная: почему мы", path: "/" },
   homeHelp: { title: "Главная: не нашли тур", path: "/" },
+  confirmation: { title: "Сообщение клиенту: подтверждение заявки", path: "/admin/bookings" },
+  contract: { title: "Договор для печати (образец)", path: "/admin/bookings" },
 } as const;
+
+// These texts are used inside the admin only, there is no public page to open.
+export const internalPages: readonly PageSlug[] = ["confirmation", "contract"];
+
+export const bookingPlaceholderKeys = [
+  "clientName", "contact", "bookingId", "tourTitle", "departureDate", "days", "people", "guide", "base", "guideCost", "total",
+  "includes", "excludes", "bring", "meetingPoint", "cancellation", "today",
+] as const;
 
 export type PageSlug = keyof typeof editablePages;
 
@@ -175,4 +185,64 @@ export const defaultPages: Record<PageSlug, string> = {
 
   homeHelp: `# Не нашли подходящий тур?
 Напишите нам: подскажем маршрут под вашу группу, даты и бюджет.`,
+
+  confirmation: `Здравствуйте, {{clientName}}!
+
+Ваша заявка {{bookingId}} подтверждена.
+
+Тур: {{tourTitle}}
+Дата выезда: {{departureDate}}
+Длительность: {{days}} дн.
+Участников: {{people}}
+Формат: {{guide}}
+Стоимость: {{total}}
+Место встречи: {{meetingPoint}}
+Что входит в стоимость:{{includes}}
+Что не входит:{{excludes}}
+Что взять с собой:{{bring}}
+Условия отмены: {{cancellation}}
+
+Порядок оплаты согласуем отдельно. Если нужно что-то изменить, ответьте на это сообщение.
+
+{{legalName}}
+{{phone}}`,
+
+  contract: `## Договор об оказании туристских услуг № {{bookingId}}
+Дата: {{today}}
+
+## Стороны
+Исполнитель: {{legalName}}
+Статус исполнителя: {{orgRole}}
+ИНН исполнителя: {{taxId}}
+Регистрация исполнителя: {{registration}}
+Адрес исполнителя: {{address}}
+Номер в реестре или лицензии: {{licenseNumber}}
+Заказчик: {{clientName}}
+Контакт заказчика: {{contact}}
+
+## Предмет договора
+Исполнитель организует для Заказчика поездку: «{{tourTitle}}», дата выезда {{departureDate}}, длительность {{days}} дн., участников {{people}}. Формат: {{guide}}.
+Место встречи: {{meetingPoint}}
+
+## Стоимость и оплата
+Общая стоимость поездки: {{total}} (тур {{base}}, услуги гида {{guideCost}}).
+Порядок и срок оплаты: ______________________________________________
+
+## Что входит и что не входит в стоимость
+В стоимость входит:{{includes}}
+В стоимость не входит:{{excludes}}
+
+## Изменение и отмена
+Изменение и отмена поездки возможны по обращению Заказчика к Исполнителю с указанием номера заявки.
+Условия отмены и возврата: {{cancellation}}
+
+## Страхование
+{{insurance}}
+
+## Прочие условия
+Заказчик подтверждает, что ознакомился с описанием поездки, условиями бронирования и политикой конфиденциальности на сайте и согласен на обработку персональных данных для организации поездки.
+
+## Подписи
+Исполнитель: ______________________  / {{legalName}}
+Заказчик: ______________________  / {{clientName}}`,
 };

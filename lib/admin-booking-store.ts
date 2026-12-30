@@ -21,6 +21,7 @@ type BookingSummary = {
 };
 
 type BookingDetail = BookingSummary & {
+  tour_slug: string;
   days: number;
   with_guide: 0 | 1;
   name: string;
@@ -100,7 +101,7 @@ export function listBookings({ status, after }: BookingFilters) {
 
 export function getBooking(id: string) {
   return openBookings().prepare(`
-    SELECT id, tour_title, departure_date, days, people, with_guide, name, contact, base, guide,
+    SELECT id, tour_slug, tour_title, departure_date, days, people, with_guide, name, contact, base, guide,
       total, status, created_at, updated_at
     FROM bookings WHERE id = ?
   `).get(id) as BookingDetail | undefined;

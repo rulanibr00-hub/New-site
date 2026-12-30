@@ -149,3 +149,15 @@ body:has(.admin-root) .demo-notice { display: none; }
 @media (max-width: 525px) {
   .admin-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.booking-confirmation textarea { width: 100%; font: inherit; }
+.contract-text { max-width: 46rem; background: #fff; padding: 24px; border: 1px solid #e0e4dc; border-radius: 8px; }
+.contract-text p { white-space: pre-line; }
+
+@media print {
+  .admin-sidebar, .no-print { display: none !important; }
+  .admin-shell { display: block; }
+  .admin-content { padding: 0; }
+  .contract-text { border: 0; padding: 0; max-width: none; }
+  .floating-contact, .site-header { display: none !important; }
+}
