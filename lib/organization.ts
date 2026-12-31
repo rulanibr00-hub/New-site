@@ -1,4 +1,5 @@
-import { orgRoles, type SiteSettings } from "./catalog-store";
+import type { SiteSettings } from "./catalog-store";
+import { orgRoles } from "./org-roles";
 import { translate, type Locale } from "./i18n";
 
 type OrgFields = Pick<SiteSettings, "legalName" | "orgRole" | "taxId" | "registration" | "address" | "licenseNumber" | "insurance">;

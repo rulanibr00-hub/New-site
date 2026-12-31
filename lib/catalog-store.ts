@@ -42,8 +42,9 @@ export type SiteSettings = {
   revision: number;
 };
 
-export const orgRoles = { "": "Не указан", operator: "Туроператор", agent: "Турагент" } as const;
-export type OrgRole = keyof typeof orgRoles;
+import { orgRoles, type OrgRole } from "./org-roles";
+
+export { orgRoles, type OrgRole };
 
 type SettingsContent = Omit<SiteSettings, "revision">;
 type TourRow = {

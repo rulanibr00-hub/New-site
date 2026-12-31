@@ -4,7 +4,8 @@ import { ImagePlus } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { updateSiteSettings } from "@/app/admin/(protected)/settings/actions";
 import { supportedImageTypes, uploadAdminImage } from "@/lib/admin-media-upload";
-import { orgRoles, type SiteSettings } from "@/lib/catalog-store";
+import type { SiteSettings } from "@/lib/catalog-store";
+import { orgRoles } from "@/lib/org-roles";
 import { defaultAboutImage } from "@/lib/site";
 
 export function SiteSettingsForm({ settings }: { settings: SiteSettings }) {
