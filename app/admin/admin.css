@@ -159,5 +159,5 @@ body:has(.admin-root) .demo-notice { display: none; }
   .admin-shell { display: block; }
   .admin-content { padding: 0; }
   .contract-text { border: 0; padding: 0; max-width: none; }
-  .floating-contact, .site-header { display: none !important; }
+  .floating-contact, .site-header, .site-footer, .demo-notice, .skip-link { display: none !important; }
 }
