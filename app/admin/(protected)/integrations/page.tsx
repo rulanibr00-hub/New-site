@@ -1,0 +1,41 @@
+import { requireAdmin } from "@/lib/admin-auth";
+import { getWebhookSettings, listIntegrationEvents } from "@/lib/integrations";
+import { telegramDeliveryPaused } from "@/lib/telegram-notifications";
+import { getTelegramSettings } from "@/lib/telegram-store";
+import { TelegramSettingsForm } from "@/components/telegram-settings-form";
+import { WebhookSettingsForm } from "@/components/webhook-settings-form";
+import { formatBookingTime } from "@/lib/admin-booking-store";
+import "../settings/telegram.css";
+
+export const metadata = { title: "Интеграции" };
+
+export default async function IntegrationsPage() {
+  await requireAdmin();
+  const events = listIntegrationEvents();
+
+  return (
+    <main className="admin-page">
+      <header className="admin-heading">
+        <div>
+          <h1>Интеграции</h1>
+          <p>Подключайте и заменяйте внешние сервисы без правки кода. Ключи хранятся в зашифрованном виде и после сохранения не показываются.</p>
+        </div>
+      </header>
+      <h2>Уведомления о заявках</h2>
+      <TelegramSettingsForm settings={getTelegramSettings()} deliveryPaused={telegramDeliveryPaused} />
+      <WebhookSettingsForm settings={getWebhookSettings()} />
+      <section className="admin-panel" aria-labelledby="integration-log">
+        <h2 id="integration-log">Журнал webhook</h2>
+        {events.length ? (
+          <ul>
+            {events.map((event) => (
+              <li key={`${event.at}-${event.message}`}>
+                <time dateTime={event.at}>{formatBookingTime(event.at)}</time> · {event.ok ? "успешно" : "ошибка"} · {event.message}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="admin-muted">Записей пока нет.</p>}
+      </section>
+    </main>
+  );
+}

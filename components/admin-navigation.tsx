@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, CalendarCheck2, FileText, Map, Newspaper, Settings, Star } from "lucide-react";
+import { Activity, CalendarCheck2, FileText, Map, Newspaper, Plug, Settings, Star } from "lucide-react";
 
 const sections = [
   { href: "/admin/tours", text: "Туры", Icon: Map },
   { href: "/admin/bookings", text: "Заявки", Icon: CalendarCheck2 },
   { href: "/admin/reviews", text: "Отзывы", Icon: Star },
+  { href: "/admin/integrations", text: "Интеграции", Icon: Plug },
   { href: "/admin/blog", text: "Блог", Icon: Newspaper },
   { href: "/admin/stats", text: "Статистика", Icon: Activity },
   { href: "/admin/pages", text: "Тексты", Icon: FileText },

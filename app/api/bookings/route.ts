@@ -3,6 +3,7 @@ import { type DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { after } from "next/server";
 import { ensureCatalog, getPublishedTour } from "@/lib/catalog-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
+import { notifyBookingWebhook } from "@/lib/integrations";
 import { triggerTelegramDelivery } from "@/lib/telegram-notifications";
 import { recordBookingSource, ensureStats } from "@/lib/stats-store";
 import { cleanVisitSource } from "@/lib/visit-input";
@@ -177,6 +178,17 @@ export async function POST(request: Request) {
     console.error("Не удалось сохранить заявку в SQLite.", storageErrorCode(cause));
     return error("Не удалось сохранить заявку. Попробуйте ещё раз.", 500);
   }
-  if (response.status === 201) after(triggerTelegramDelivery);
+  if (response.status === 201) {
+    after(triggerTelegramDelivery);
+    const copy = response.clone();
+    after(async () => {
+      try {
+        const saved = (await copy.json()) as { id?: unknown };
+        if (typeof saved.id === "string") await notifyBookingWebhook(saved.id);
+      } catch {
+        console.error("Не удалось отправить webhook о заявке.");
+      }
+    });
+  }
   return response;
 }

@@ -1,10 +1,7 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { getSiteSettings } from "@/lib/catalog-store";
-import { telegramDeliveryPaused } from "@/lib/telegram-notifications";
-import { getTelegramSettings } from "@/lib/telegram-store";
+import Link from "next/link";
 import { SiteSettingsForm } from "@/components/site-settings-form";
-import { TelegramSettingsForm } from "@/components/telegram-settings-form";
-import "./telegram.css";
 
 export const metadata = { title: "Настройки сайта" };
 
@@ -20,7 +17,7 @@ export default async function SiteSettingsPage() {
         </div>
       </header>
       <SiteSettingsForm settings={getSiteSettings()} />
-      <TelegramSettingsForm settings={getTelegramSettings()} deliveryPaused={telegramDeliveryPaused} />
+      <p className="admin-muted">Уведомления Telegram и webhook перенесены в раздел <Link href="/admin/integrations">«Интеграции»</Link>.</p>
     </main>
   );
 }

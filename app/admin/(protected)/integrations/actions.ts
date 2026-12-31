@@ -1,0 +1,37 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdminAction } from "@/lib/admin-auth";
+import { IntegrationError, saveWebhookSettings, testWebhook } from "@/lib/integrations";
+
+export type WebhookResult = { ok: boolean; message: string; revision?: number; url?: string; enabled?: boolean; hasSecret?: boolean } | null;
+
+export async function updateWebhook(_previous: WebhookResult, form: FormData): Promise<WebhookResult> {
+  await requireAdminAction();
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string) : "");
+  const revision = /^\d+$/.test(text("revision")) ? Number(text("revision")) : NaN;
+  try {
+    const saved = saveWebhookSettings(
+      { enabled: form.get("enabled") === "on", url: text("url"), secret: text("secret"), clearSecret: form.get("clearSecret") === "on" },
+      revision,
+    );
+    revalidatePath("/admin/integrations");
+    return { ok: true, message: "Сохранено.", revision: saved.revision, url: saved.url, enabled: saved.enabled, hasSecret: saved.hasSecret };
+  } catch (error) {
+    if (error instanceof IntegrationError) return { ok: false, message: error.message };
+    console.error("Не удалось сохранить webhook.");
+    return { ok: false, message: "Не удалось сохранить настройки. Попробуйте ещё раз." };
+  }
+}
+
+export async function checkWebhook(): Promise<WebhookResult> {
+  await requireAdminAction();
+  try {
+    const result = await testWebhook();
+    revalidatePath("/admin/integrations");
+    return result;
+  } catch {
+    console.error("Не удалось проверить webhook.");
+    return { ok: false, message: "Не удалось выполнить проверку. Попробуйте ещё раз." };
+  }
+}
