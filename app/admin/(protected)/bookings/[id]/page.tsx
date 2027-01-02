@@ -5,6 +5,7 @@ import {
   bookingStatusLabels, formatBookingTime, formatDepartureDate, getBooking, inboxHref, isBookingId, readBookingFilters,
 } from "@/lib/admin-booking-store";
 import { BookingConfirmation } from "@/components/booking-confirmation";
+import { isEmailAddress, mailIsReady } from "@/lib/mail";
 import { renderBookingText } from "@/lib/page-render";
 import { storageErrorCode } from "@/lib/storage.mjs";
 import { describeTelegramDeliveryError, telegramDeliveryPaused } from "@/lib/telegram-notifications";
@@ -116,7 +117,7 @@ export default async function BookingDetailPage({ params, searchParams }: Bookin
         <h2 id="booking-client-message">Подтверждение клиенту</h2>
         {booking.status === "confirmed" ? (
           <>
-            <BookingConfirmation initial={renderBookingText("confirmation", booking).body} contact={booking.contact} bookingId={booking.id} />
+            <BookingConfirmation canEmail={mailIsReady() && isEmailAddress(booking.contact)} initial={renderBookingText("confirmation", booking).body} contact={booking.contact} bookingId={booking.id} />
             <div className="admin-actions">
               <Link className="admin-secondary" href={`/admin/bookings/${booking.id}/contract`} target="_blank">Договор для печати</Link>
             </div>

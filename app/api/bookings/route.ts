@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { ensureCatalog, getPublishedTour } from "@/lib/catalog-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
 import { notifyBookingWebhook } from "@/lib/integrations";
+import { notifyBookingMail } from "@/lib/mail";
 import { triggerTelegramDelivery } from "@/lib/telegram-notifications";
 import { recordBookingSource, ensureStats } from "@/lib/stats-store";
 import { cleanVisitSource } from "@/lib/visit-input";
@@ -184,9 +185,12 @@ export async function POST(request: Request) {
     after(async () => {
       try {
         const saved = (await copy.json()) as { id?: unknown };
-        if (typeof saved.id === "string") await notifyBookingWebhook(saved.id);
+        if (typeof saved.id === "string") {
+          await notifyBookingWebhook(saved.id);
+          await notifyBookingMail(saved.id);
+        }
       } catch {
-        console.error("Не удалось отправить webhook о заявке.");
+        console.error("Не удалось отправить уведомления о заявке.");
       }
     });
   }

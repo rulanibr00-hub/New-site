@@ -19,7 +19,7 @@ export type WebhookSettings = {
   revision: number;
 };
 
-export type IntegrationEvent = { at: string; ok: boolean; message: string };
+export type IntegrationEvent = { integration: string; at: string; ok: boolean; message: string };
 
 type Row = { enabled: number; url: string; sealed_secret: Uint8Array | null; revision: number };
 
@@ -67,17 +67,17 @@ export function getWebhookSettings(): WebhookSettings {
 }
 
 export function listIntegrationEvents(): IntegrationEvent[] {
-  const rows = ensureIntegrations().prepare("SELECT at, ok, message FROM integration_events ORDER BY id DESC LIMIT ?").all(eventsKept) as
-    { at: string; ok: number; message: string }[];
-  return rows.map((row) => ({ at: row.at, ok: row.ok === 1, message: row.message }));
+  const rows = ensureIntegrations().prepare("SELECT integration, at, ok, message FROM integration_events ORDER BY id DESC LIMIT ?").all(eventsKept) as
+    { integration: string; at: string; ok: number; message: string }[];
+  return rows.map((row) => ({ integration: row.integration, at: row.at, ok: row.ok === 1, message: row.message }));
 }
 
-function logEvent(db: DatabaseSync, ok: boolean, message: string) {
-  db.prepare("INSERT INTO integration_events (integration, at, ok, message) VALUES (?, ?, ?, ?)").run(webhookId, new Date().toISOString(), ok ? 1 : 0, message);
+export function logIntegrationEvent(db: DatabaseSync, integration: string, ok: boolean, message: string) {
+  db.prepare("INSERT INTO integration_events (integration, at, ok, message) VALUES (?, ?, ?, ?)").run(integration, new Date().toISOString(), ok ? 1 : 0, message);
   db.prepare("DELETE FROM integration_events WHERE id NOT IN (SELECT id FROM integration_events ORDER BY id DESC LIMIT ?)").run(eventsKept);
 }
 
-function privateAddress(address: string) {
+export function privateAddress(address: string) {
   if (address.includes(":")) {
     const value = address.toLowerCase();
     return value === "::1" || value === "::" || /^f[cd]/.test(value) || /^fe[89ab]/.test(value) || value.startsWith("::ffff:");
@@ -127,7 +127,7 @@ export function saveWebhookSettings(input: { enabled: boolean; url: string; secr
     const sealed = input.clearSecret ? null : secret ? sealSecret(secret, webhookId) : previous.sealed_secret;
     db.prepare("UPDATE integration_webhook SET enabled = ?, url = ?, sealed_secret = ?, revision = revision + 1 WHERE id = 1")
       .run(input.enabled ? 1 : 0, url, sealed);
-    logEvent(db, true, input.enabled ? "Настройки сохранены, webhook включён." : "Настройки сохранены, webhook выключен.");
+    logIntegrationEvent(db, webhookId, true, input.enabled ? "Настройки сохранены, webhook включён." : "Настройки сохранены, webhook выключен.");
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -191,7 +191,7 @@ export async function testWebhook() {
   } catch {
     result = { ok: false, message: "Не удалось прочитать секрет подписи или проверить адрес." };
   }
-  logEvent(db, result.ok, `Проверка: ${result.message}`);
+  logIntegrationEvent(db, webhookId, result.ok, `Проверка: ${result.message}`);
   return result;
 }
 
@@ -217,5 +217,5 @@ export async function notifyBookingWebhook(bookingId: string) {
   } catch {
     result = { ok: false, message: "Не удалось прочитать секрет подписи или проверить адрес." };
   }
-  logEvent(db, result.ok, `Заявка ${bookingId}: ${result.message}`);
+  logIntegrationEvent(db, webhookId, result.ok, `Заявка ${bookingId}: ${result.message}`);
 }
