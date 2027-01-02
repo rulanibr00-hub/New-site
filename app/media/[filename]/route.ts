@@ -1,4 +1,5 @@
 import { isAdmin } from "@/lib/admin-auth";
+import { isBlogCover } from "@/lib/blog-store";
 import { isPublishedPhoto } from "@/lib/catalog-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
 import { openMedia } from "@/lib/media-storage";
@@ -20,7 +21,7 @@ async function respond(request: Request, { params }: MediaContext, head: boolean
 
   try {
     const path = `/media/${filename}`;
-    const isPublic = isPublishedPhoto(path);
+    const isPublic = isPublishedPhoto(path) || isBlogCover(path);
     if (!isPublic && !await isAdmin()) return notFound();
 
     const media = await openMedia(filename, head);

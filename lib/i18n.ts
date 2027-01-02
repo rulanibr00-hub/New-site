@@ -234,6 +234,10 @@ const ru = {
   "notfound.title": "Страница не найдена",
   "notfound.text": "Посмотрите доступные маршруты в каталоге.",
   "notfound.link": "К списку туров",
+  "error.title": "Что-то пошло не так",
+  "error.text": "Это наша ошибка. Попробуйте ещё раз или вернитесь в каталог.",
+  "error.retry": "Попробовать снова",
+  "loading": "Загрузка…",
 
   "about.title": "О нас",
   "about.heroTitle": "О проекте",
@@ -511,6 +515,10 @@ const en: Record<MessageKey, string> = {
   "notfound.title": "Page not found",
   "notfound.text": "Take a look at the available tours.",
   "notfound.link": "Browse tours",
+  "error.title": "Something went wrong",
+  "error.text": "That was our mistake. Please try again or go back to the catalog.",
+  "error.retry": "Try again",
+  "loading": "Loading…",
 
   "about.title": "About us",
   "about.heroTitle": "About",

@@ -2,6 +2,7 @@ import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import { blogLimits, slugify } from "./blog-limits";
 import { CatalogError, ensureCatalog } from "./catalog-store";
+import { isStoredTourMediaPath } from "./tour-media";
 
 export type BlogPost = {
   id: number;
@@ -9,6 +10,7 @@ export type BlogPost = {
   title: string;
   summary: string;
   body: string;
+  cover: string;
   published: boolean;
   published_at: string | null;
   updated_at: string;
@@ -20,7 +22,7 @@ type Row = Omit<BlogPost, "published"> & { published: number };
 const initialized = new WeakSet<DatabaseSync>();
 const controls = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const columns = "id, slug, title, summary, body, published, published_at, updated_at, revision";
+const columns = "id, slug, title, summary, body, cover, published, published_at, updated_at, revision";
 
 function db() {
   const database = ensureCatalog();
@@ -39,6 +41,8 @@ function db() {
         revision INTEGER NOT NULL CHECK (revision > 0)
       ) STRICT;
     `);
+    const hasCover = (database.prepare("PRAGMA table_info(blog_posts)").all() as { name: string }[]).some((column) => column.name === "cover");
+    if (!hasCover) database.exec("ALTER TABLE blog_posts ADD COLUMN cover TEXT NOT NULL DEFAULT ''");
     initialized.add(database);
   }
   return database;
@@ -73,7 +77,12 @@ export function getPostById(id: number): BlogPost | undefined {
   return row && toPost(row);
 }
 
-export type BlogInput = { title: unknown; slug: unknown; summary: unknown; body: unknown; published: unknown };
+export type BlogInput = { title: unknown; slug: unknown; summary: unknown; body: unknown; cover?: unknown; published: unknown };
+
+// A cover photo is public only while its article is published.
+export function isBlogCover(path: string) {
+  return db().prepare("SELECT 1 FROM blog_posts WHERE published = 1 AND cover = ? LIMIT 1").get(path) !== undefined;
+}
 
 function text(value: unknown, label: string, max: number, required: boolean) {
   const result = typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : "";
@@ -92,6 +101,8 @@ export function savePost(input: BlogInput, id: number | null, expectedRevision: 
   if (!slug || !slugPattern.test(slug)) {
     throw new CatalogError("Адрес статьи: только латинские буквы, цифры и дефис. Оставьте поле пустым, и адрес создастся из заголовка.");
   }
+  const cover = typeof input.cover === "string" ? input.cover.trim() : "";
+  if (cover && !isStoredTourMediaPath(cover)) throw new CatalogError("Обложка: загрузите фотографию заново.");
   const published = input.published === true;
   const now = new Date().toISOString();
   const database = db();
@@ -101,17 +112,17 @@ export function savePost(input: BlogInput, id: number | null, expectedRevision: 
   try {
     if (id === null) {
       const added = database.prepare(
-        `INSERT INTO blog_posts (slug, title, summary, body, published, published_at, created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-      ).run(slug, title, summary, body, published ? 1 : 0, published ? now : null, now, now);
+        `INSERT INTO blog_posts (slug, title, summary, body, cover, published, published_at, created_at, updated_at, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      ).run(slug, title, summary, body, cover, published ? 1 : 0, published ? now : null, now, now);
       return getPostById(Number(added.lastInsertRowid))!;
     }
     const updated = database.prepare(
-      `UPDATE blog_posts SET slug = ?, title = ?, summary = ?, body = ?, published = ?,
+      `UPDATE blog_posts SET slug = ?, title = ?, summary = ?, body = ?, cover = ?, published = ?,
          published_at = CASE WHEN ? = 1 THEN COALESCE(published_at, ?) ELSE published_at END,
          updated_at = ?, revision = revision + 1
        WHERE id = ? AND revision = ?`,
-    ).run(slug, title, summary, body, published ? 1 : 0, published ? 1 : 0, now, now, id, expectedRevision);
+    ).run(slug, title, summary, body, cover, published ? 1 : 0, published ? 1 : 0, now, now, id, expectedRevision);
     if (!updated.changes) throw new CatalogError(stale);
     return getPostById(id)!;
   } catch (error) {

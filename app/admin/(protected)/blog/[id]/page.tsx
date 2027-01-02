@@ -26,7 +26,7 @@ export default async function EditPost({ params, searchParams }: {
         created={query.created === "1"}
         initial={{
           id: post.id, revision: post.revision,
-          values: { title: post.title, slug: post.slug, summary: post.summary, body: post.body, published: post.published },
+          values: { title: post.title, slug: post.slug, summary: post.summary, body: post.body, cover: post.cover, published: post.published },
         }}
       />
       <form action={removeBlogPost} className="admin-actions">

@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return {
     title: post.title,
     description: post.summary,
-    openGraph: { title: post.title, description: post.summary, type: "article" },
+    openGraph: { title: post.title, description: post.summary, type: "article", ...(post.cover && { images: [{ url: post.cover }] }) },
   };
 }
 
@@ -31,6 +31,7 @@ export default async function BlogPost({ params }: { params: Promise<{ slug: str
       <article>
         <p><Link href="/blog">{t("blog.all")}</Link></p>
         <h1>{post.title}</h1>
+        {post.cover && <img className="blog-cover" src={post.cover} alt={post.title} />}
         {post.published_at && <time dateTime={post.published_at}>{dateFormat.format(new Date(post.published_at))}</time>}
         <PageText body={post.body} />
         <h2>{t("blog.want")}</h2>

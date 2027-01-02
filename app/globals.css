@@ -184,3 +184,4 @@ h1, h2, h3, p { margin: 0; }
 .lang-switch button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .04em; padding: 6px 10px; cursor: pointer; }
 .lang-switch button[aria-pressed="true"] { color: #fff; background: var(--ink, #1f3a2e); }
 .lang-switch button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.blog-cover { display: block; width: 100%; max-width: 720px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; margin: 0 0 12px; }

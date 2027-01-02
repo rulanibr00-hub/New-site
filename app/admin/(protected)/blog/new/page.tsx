@@ -11,7 +11,7 @@ export default async function NewPost() {
       <header className="admin-heading">
         <div><h1>Новая статья</h1><p><Link href="/admin/blog">Все статьи</Link></p></div>
       </header>
-      <AdminBlogForm initial={{ id: null, revision: 0, values: { title: "", slug: "", summary: "", body: "", published: false } }} />
+      <AdminBlogForm initial={{ id: null, revision: 0, values: { title: "", slug: "", summary: "", body: "", cover: "", published: false } }} />
     </main>
   );
 }

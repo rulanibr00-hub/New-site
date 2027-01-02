@@ -10,7 +10,7 @@ import { storageErrorCode } from "@/lib/storage.mjs";
 export type BlogState = {
   id: number | null;
   revision: number;
-  values: { title: string; slug: string; summary: string; body: string; published: boolean };
+  values: { title: string; slug: string; summary: string; body: string; cover: string; published: boolean };
   error?: string;
   saved?: boolean;
 };
@@ -26,7 +26,7 @@ export async function saveBlogPost(previous: BlogState, form: FormData): Promise
   await requireAdminAction();
   const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string) : "");
   const values = {
-    title: text("title"), slug: text("slug"), summary: text("summary"), body: text("body"),
+    title: text("title"), slug: text("slug"), summary: text("summary"), body: text("body"), cover: text("cover"),
     published: form.get("published") === "on",
   };
   const revision = Number(form.get("revision"));

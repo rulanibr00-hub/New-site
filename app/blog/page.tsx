@@ -22,6 +22,7 @@ export default async function Blog() {
         <div className="blog-list">
           {posts.map((post) => (
             <article key={post.id}>
+              {post.cover && <Link href={`/blog/${post.slug}`} tabIndex={-1} aria-hidden="true"><img className="blog-cover" src={post.cover} alt="" loading="lazy" /></Link>}
               <h2><Link href={`/blog/${post.slug}`}>{post.title}</Link></h2>
               {post.published_at && <time dateTime={post.published_at}>{dateFormat.format(new Date(post.published_at))}</time>}
               <p>{post.summary}</p>

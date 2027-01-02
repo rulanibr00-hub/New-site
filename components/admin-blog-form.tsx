@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { ImagePlus, Trash2 } from "lucide-react";
+import { uploadAdminImage } from "@/lib/admin-media-upload";
 import { saveBlogPost, type BlogState } from "@/app/admin/(protected)/blog/actions";
 import { blogLimits } from "@/lib/blog-limits";
 
@@ -9,6 +11,21 @@ export function AdminBlogForm({ initial, created }: { initial: BlogState; create
   const message = useRef<HTMLParagraphElement>(null);
   useEffect(() => { message.current?.focus(); }, [state]);
   const { values } = state;
+  const [cover, setCover] = useState(values.cover);
+  const [uploading, setUploading] = useState(false);
+  const [coverError, setCoverError] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+
+  async function pick(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    setUploading(true);
+    setCoverError("");
+    try { setCover(await uploadAdminImage(file)); }
+    catch (failure) { setCoverError(failure instanceof Error ? failure.message : "Загрузка прервалась."); }
+    finally { setUploading(false); }
+  }
 
   return (
     <form className="admin-settings" action={save} key={state.saved ? `saved-${state.revision}` : `edit-${state.id}`}>
@@ -22,6 +39,19 @@ export function AdminBlogForm({ initial, created }: { initial: BlogState; create
         <label className="admin-field">Адрес страницы (необязательно)
           <input name="slug" maxLength={blogLimits.slug} defaultValue={values.slug} placeholder="chto-vzyat-v-pohod" />
         </label>
+        <div className="admin-field">
+          <span>Обложка (необязательно)</span>
+          <input type="hidden" name="cover" value={cover} />
+          {cover && <img className="admin-media-preview" src={cover} alt="Обложка статьи" />}
+          {coverError && <p className="admin-error" role="alert">{coverError}</p>}
+          <div className="admin-media-actions">
+            <button type="button" className="admin-secondary admin-media-control" disabled={uploading || pending} onClick={() => picker.current?.click()}>
+              <ImagePlus size={17} aria-hidden="true" /> {uploading ? "Загружаем…" : cover ? "Заменить обложку" : "Загрузить обложку"}
+            </button>
+            {cover && <button type="button" className="admin-secondary admin-media-control" aria-label="Убрать обложку" disabled={uploading || pending} onClick={() => setCover("")}><Trash2 size={17} aria-hidden="true" /></button>}
+          </div>
+          <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => void pick(event.currentTarget)} />
+        </div>
         <label className="admin-field">Краткое описание (для списка и поиска)
           <textarea name="summary" rows={3} required maxLength={blogLimits.summary} defaultValue={values.summary} />
         </label>
@@ -37,7 +67,7 @@ export function AdminBlogForm({ initial, created }: { initial: BlogState; create
         </label>
       </fieldset>
       <div className="admin-actions">
-        <button className="admin-button" type="submit" disabled={pending}>{pending ? "Сохраняем…" : "Сохранить"}</button>
+        <button className="admin-button" type="submit" disabled={pending || uploading}>{pending ? "Сохраняем…" : "Сохранить"}</button>
       </div>
     </form>
   );
