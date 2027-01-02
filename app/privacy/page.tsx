@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHero } from "@/components/page-hero";
 import { PageText } from "@/components/page-text";
 import { getLocale } from "@/lib/locale";
 import { renderPageBody } from "@/lib/page-render";
@@ -14,10 +15,11 @@ export const dynamic = "force-dynamic";
 
 export default async function Privacy() {
   const { title, body } = renderPageBody("privacy", await getLocale());
+  const en = (await getLocale()) === "en";
   return (
-    <main className="shell info-page">
-      <article>
-        <h1>{title}</h1>
+    <main className="shell info-wrap narrow">
+      <PageHero eyebrow={en ? "Documents" : "Документы"} title={title} />
+      <article className="legal">
         <PageText body={body} />
       </article>
     </main>

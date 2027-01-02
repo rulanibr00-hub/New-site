@@ -31,6 +31,7 @@ export async function updateSiteSettings(previous: SettingsState, form: FormData
       whatsapp: form.get("whatsapp"),
       telegram: form.get("telegram"),
       instagram: form.get("instagram"),
+      workHours: form.get("workHours"),
       legalName: form.get("legalName"),
       orgRole: form.get("orgRole") ?? "",
       taxId: form.get("taxId"),

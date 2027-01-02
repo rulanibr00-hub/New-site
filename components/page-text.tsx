@@ -22,11 +22,11 @@ export function FaqText({ body }: { body: string }) {
   return (
     <>
       {intro.map((block, index) => <Block block={block} key={index} />)}
-      <div className="faq-list">
+      <div className="faq-cards">
         {items.map(({ question, answer }, index) => (
           <details key={index}>
             <summary>{question}</summary>
-            {answer.map((block, position) => <Block block={block} key={position} />)}
+            <div className="faq-answer">{answer.map((block, position) => <Block block={block} key={position} />)}</div>
           </details>
         ))}
       </div>

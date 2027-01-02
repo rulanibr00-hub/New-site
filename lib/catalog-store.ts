@@ -31,6 +31,7 @@ export type SiteSettings = {
   whatsapp: string;
   telegram: string;
   instagram: string;
+  workHours: string;
   legalName: string;
   orgRole: OrgRole;
   taxId: string;
@@ -69,7 +70,7 @@ const telegramHandlePattern = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
 const instagramHandlePattern = /^(?!.*\.\.)[A-Za-z0-9._]{1,30}$/;
 // Settings saved before messengers were added do not contain these fields.
 const settingsFallback = {
-  email: "", whatsapp: "", telegram: "", instagram: "",
+  email: "", whatsapp: "", telegram: "", instagram: "", workHours: "",
   legalName: "", orgRole: "" as OrgRole, taxId: "", registration: "", address: "", licenseNumber: "", insurance: "",
 };
 const controlCharacters = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u;
@@ -547,6 +548,7 @@ export function saveSiteSettings(input: unknown, expectedRevision: number): Site
   }
   const telegram = readHandle(data.telegram, "Telegram", telegramHandlePattern, /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\//i);
   const instagram = readHandle(data.instagram, "Instagram", instagramHandlePattern, /^(?:https?:\/\/)?(?:www\.)?instagram\.com\//i);
+  const workHours = text(data.workHours, "Часы работы", 200);
   const orgRole = text(data.orgRole, "Статус организации", 20);
   if (!Object.hasOwn(orgRoles, orgRole)) throw new CatalogError("Выберите статус организации из списка.");
   const legalName = text(data.legalName, "Юридическое название", 200);
@@ -575,6 +577,7 @@ export function saveSiteSettings(input: unknown, expectedRevision: number): Site
     whatsapp,
     telegram,
     instagram,
+    workHours,
     legalName,
     orgRole: orgRole as OrgRole,
     taxId,

@@ -15,6 +15,7 @@ import { publicSiteUrl } from "@/lib/site";
 import { jsonLd, organizationData } from "@/lib/structured-data";
 import "./globals.css";
 import "./catalog.css";
+import "./info.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   await connection();

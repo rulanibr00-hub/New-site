@@ -111,6 +111,9 @@ export function SiteSettingsForm({ settings }: { settings: SiteSettings }) {
           <label className="admin-field">Instagram
             <input name="instagram" maxLength={120} placeholder="username" value={values.instagram} onChange={(event) => change("instagram", event.target.value)} />
           </label>
+          <label className="admin-field">Часы работы
+            <input name="workHours" maxLength={200} placeholder="Пн–Сб, 9:00–19:00" value={values.workHours} onChange={(event) => change("workHours", event.target.value)} />
+          </label>
         </div>
         <p className="admin-muted">Номер WhatsApp укажите в международном формате. В Telegram и Instagram можно вставить имя пользователя или ссылку на профиль.</p>
         <label className="admin-check">
