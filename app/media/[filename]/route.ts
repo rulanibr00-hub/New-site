@@ -1,7 +1,8 @@
 import { isAdmin } from "@/lib/admin-auth";
 import { isPublishedPhoto } from "@/lib/catalog-store";
 import { storageErrorCode } from "@/lib/storage.mjs";
-import { isTourMediaFilename, openTourMedia } from "@/lib/tour-media";
+import { openMedia } from "@/lib/media-storage";
+import { isTourMediaFilename } from "@/lib/tour-media";
 
 export const runtime = "nodejs";
 
@@ -22,7 +23,7 @@ async function respond(request: Request, { params }: MediaContext, head: boolean
     const isPublic = isPublishedPhoto(path);
     if (!isPublic && !await isAdmin()) return notFound();
 
-    const media = await openTourMedia(filename);
+    const media = await openMedia(filename, head);
     if (!media) return notFound();
 
     const headers = new Headers({
@@ -38,23 +39,21 @@ async function respond(request: Request, { params }: MediaContext, head: boolean
         const tag = value.trim();
         return tag === etag || tag === `W/${etag}` || tag === "*";
       })) {
-        await media.file.close();
+        await media.close();
         headers.delete("Content-Length");
         return new Response(null, { status: 304, headers });
       }
     }
 
     if (head) {
-      await media.file.close();
+      await media.close();
       return new Response(null, { headers });
     }
 
     try {
-      // Node's file stream implements the web standard despite different library types.
-      const body = media.file.readableWebStream({ autoClose: true }) as unknown as ReadableStream<Uint8Array>;
-      return new Response(body, { headers });
+      return new Response(media.stream(), { headers });
     } catch (error) {
-      await media.file.close();
+      await media.close();
       throw error;
     }
   } catch (error) {

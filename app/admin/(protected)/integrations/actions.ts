@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdminAction } from "@/lib/admin-auth";
 import { IntegrationError, saveWebhookSettings, testWebhook } from "@/lib/integrations";
+import { saveStorageSettings, testStorage } from "@/lib/storage-settings";
 
 export type WebhookResult = { ok: boolean; message: string; revision?: number; url?: string; enabled?: boolean; hasSecret?: boolean } | null;
 
@@ -32,6 +33,36 @@ export async function checkWebhook(): Promise<WebhookResult> {
     return result;
   } catch {
     console.error("Не удалось проверить webhook.");
+    return { ok: false, message: "Не удалось выполнить проверку. Попробуйте ещё раз." };
+  }
+}
+
+export type StorageResult = { ok: boolean; message: string } | null;
+
+export async function updateStorage(_previous: StorageResult, form: FormData): Promise<StorageResult> {
+  await requireAdminAction();
+  const text = (name: string) => (typeof form.get(name) === "string" ? (form.get(name) as string) : "");
+  const revision = /^\d+$/.test(text("revision")) ? Number(text("revision")) : NaN;
+  try {
+    await saveStorageSettings({
+      provider: text("provider"), endpoint: text("endpoint"), region: text("region"), bucket: text("bucket"),
+      accessKey: text("accessKey"), secretKey: text("secretKey"),
+    }, revision);
+    revalidatePath("/admin/integrations");
+    return { ok: true, message: "Сохранено." };
+  } catch (error) {
+    if (error instanceof IntegrationError) return { ok: false, message: error.message };
+    console.error("Не удалось сохранить настройки хранилища.");
+    return { ok: false, message: "Не удалось сохранить настройки. Попробуйте ещё раз." };
+  }
+}
+
+export async function checkStorage(): Promise<StorageResult> {
+  await requireAdminAction();
+  try {
+    return await testStorage();
+  } catch {
+    console.error("Не удалось проверить хранилище.");
     return { ok: false, message: "Не удалось выполнить проверку. Попробуйте ещё раз." };
   }
 }

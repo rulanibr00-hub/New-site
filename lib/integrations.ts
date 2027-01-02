@@ -87,23 +87,23 @@ function privateAddress(address: string) {
     (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
 }
 
-export function cleanWebhookUrl(value: string) {
+export function cleanWebhookUrl(value: string, label = "webhook", allowPrivate = false) {
   const text = value.trim();
   if (!text) return "";
-  if (text.length > maxUrlLength || /[\u0000-\u001f\u007f\s]/.test(text)) throw new IntegrationError("Проверьте адрес webhook.");
+  if (text.length > maxUrlLength || /[\u0000-\u001f\u007f\s]/.test(text)) throw new IntegrationError(`Проверьте адрес: ${label}.`);
   let url: URL;
   try {
     url = new URL(text);
   } catch {
-    throw new IntegrationError("Адрес webhook должен выглядеть так: https://example.com/hook.");
+    throw new IntegrationError("Адрес должен выглядеть так: https://example.com.");
   }
-  if (url.protocol !== "https:" || url.username || url.password) {
-    throw new IntegrationError("Адрес webhook должен начинаться с https:// и не содержать логин и пароль.");
+  if ((url.protocol !== "https:" && !(allowPrivate && url.protocol === "http:")) || url.username || url.password) {
+    throw new IntegrationError("Адрес должен начинаться с https:// и не содержать логин и пароль.");
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") ||
-    (isIP(host) && privateAddress(host)) || (!isIP(host) && !host.includes("."))) {
-    throw new IntegrationError("Адрес webhook должен вести на публичный сервер, а не во внутреннюю сеть.");
+  if (!allowPrivate && (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") ||
+    (isIP(host) && privateAddress(host)) || (!isIP(host) && !host.includes(".")))) {
+    throw new IntegrationError("Адрес должен вести на публичный сервер, а не во внутреннюю сеть.");
   }
   return url.toString();
 }
@@ -134,6 +134,20 @@ export function saveWebhookSettings(input: { enabled: boolean; url: string; secr
     throw error;
   }
   return getWebhookSettings();
+}
+
+// Resolves the host and refuses addresses that lead into a private network.
+export async function assertPublicHost(url: string) {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  let addresses: { address: string }[];
+  try {
+    addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+  } catch {
+    throw new IntegrationError("Не удалось найти сервер по этому адресу. Проверьте адрес.");
+  }
+  if (!addresses.length || addresses.some(({ address }) => privateAddress(address))) {
+    throw new IntegrationError("Адрес ведёт во внутреннюю сеть, это запрещено.");
+  }
 }
 
 async function post(url: string, payload: unknown, sealed: Uint8Array | null) {

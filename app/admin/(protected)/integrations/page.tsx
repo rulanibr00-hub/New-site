@@ -3,7 +3,9 @@ import { getWebhookSettings, listIntegrationEvents } from "@/lib/integrations";
 import { telegramDeliveryPaused } from "@/lib/telegram-notifications";
 import { getTelegramSettings } from "@/lib/telegram-store";
 import { TelegramSettingsForm } from "@/components/telegram-settings-form";
+import { StorageSettingsForm } from "@/components/storage-settings-form";
 import { WebhookSettingsForm } from "@/components/webhook-settings-form";
+import { getStorageSettings } from "@/lib/storage-settings";
 import { formatBookingTime } from "@/lib/admin-booking-store";
 import "../settings/telegram.css";
 
@@ -24,6 +26,8 @@ export default async function IntegrationsPage() {
       <h2>Уведомления о заявках</h2>
       <TelegramSettingsForm settings={getTelegramSettings()} deliveryPaused={telegramDeliveryPaused} />
       <WebhookSettingsForm settings={getWebhookSettings()} />
+      <h2>Файлы и фото</h2>
+      <StorageSettingsForm settings={getStorageSettings()} />
       <section className="admin-panel" aria-labelledby="integration-log">
         <h2 id="integration-log">Журнал webhook</h2>
         {events.length ? (

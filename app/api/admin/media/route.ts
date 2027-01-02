@@ -1,7 +1,8 @@
 import sharp from "sharp";
 import { adminActionOrigin, isAdmin } from "@/lib/admin-auth";
 import { storageErrorCode } from "@/lib/storage.mjs";
-import { maxTourMediaBytes, saveTourMedia } from "@/lib/tour-media";
+import { storeTourMedia } from "@/lib/media-storage";
+import { maxTourMediaBytes } from "@/lib/tour-media";
 
 export const runtime = "nodejs";
 
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const path = await saveTourMedia(image.data);
+    const path = await storeTourMedia(image.data);
     return json({ path, width: image.info.width, height: image.info.height }, 201);
   } catch (error) {
     console.error("Не удалось сохранить фотографию тура.", storageErrorCode(error));

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from "node:fs";
 import { link, open, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { assertPrivateDataDirectory, privateDataDirectory } from "@/lib/storage.mjs";
+import { assertPrivateDataDirectory, openBookings, privateDataDirectory } from "@/lib/storage.mjs";
 
 export const maxTourMediaBytes = 8 * 1024 * 1024;
 
@@ -61,10 +61,19 @@ export function storedTourMediaExists(path: string) {
     const header = Buffer.alloc(12);
     return readSync(fd, header, 0, header.length, 0) === header.length && isWebp(header);
   } catch (error) {
-    if (isMissingMedia(error)) return false;
+    if (isMissingMedia(error)) return recordedRemotely(path.slice(publicPrefix.length));
     throw error;
   } finally {
     if (fd !== undefined) closeSync(fd);
+  }
+}
+
+// Photos kept in cloud storage are recorded in the database when they are uploaded.
+function recordedRemotely(filename: string) {
+  try {
+    return openBookings().prepare("SELECT 1 FROM media_files WHERE filename = ?").get(filename) !== undefined;
+  } catch {
+    return false;
   }
 }
 
